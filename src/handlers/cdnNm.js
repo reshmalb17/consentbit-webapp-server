@@ -2667,6 +2667,13 @@ ${inlineConfig}
     if (!src) return false;
     if ("string" != typeof src) { try { src = String(src); } catch (err) { return false; } }
     var lower = src.toLowerCase();
+    if (
+    lower.indexOf(
+      "https://app-eu1.hubspot.com/conversations-visitor/"
+    ) === 0
+  ) {
+    return false;
+  }
     if (-1 !== lower.indexOf("consentbit") || -1 !== lower.indexOf("client_data")) return false;
     var category = categoryForIframeUrl(src);
     return !(!category || !isBlockableCategory(category) || ("ccpa" === bannerType ? !(consentState && consentState.accepted && consentState.ccpa && consentState.ccpa.doNotSell) : consentState && consentState.accepted && isCategoryAllowed(category)))
