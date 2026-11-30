@@ -263,6 +263,7 @@ async function buildState(db, userId, site, env) {
       canAdmin: isAdminRole(role),
       plan,
       planOk: planOk(plan),
+      planKnown: planRaw != null, // false = the lookup failed; never switch direction on that
       lastSharedAt: shared,
       // Script status for the dialog (2026-11-27). `verified` is set once and never cleared, so a
       // site that later removed the script still looked installed. Same rule as the admin
@@ -273,7 +274,43 @@ async function buildState(db, userId, site, env) {
   }));
   candidates.sort((a, b) => (a.sameRoot === b.sameRoot ? a.host.localeCompare(b.host) : a.sameRoot ? -1 : 1));
   base.candidates = candidates;
+
+  // Two-way needs every linked site on Growth (same rule as the save below). When a linked site
+  // has left Growth since, the family is switched to one-way and the dashboard shows that.
+  if (base.direction === 'two_way' && base.site.planOk) {
+    const off = candidates.filter((c) => c.linked && c.planKnown && !c.planOk);
+    if (off.length && (await switchFamilyToOneWay(db, siteId, off.map((c) => c.host)))) {
+      base.direction = 'one_way';
+    }
+  }
   return base;
+}
+
+/** Stored direction two_way → one_way for a whole family. True when saved. Never throws. */
+export async function switchFamilyToOneWay(db, primaryId, why) {
+  try {
+    await db
+      .prepare(`UPDATE Site SET consentShareDirection = 'one_way' WHERE consentSharePrimaryId = ?1 AND consentShareDirection = 'two_way'`)
+      .bind(String(primaryId))
+      .run();
+    console.log('[ConsentShare] two-way -> one-way (linked site off Growth)', { primaryId: String(primaryId), offGrowth: why || null });
+    return true;
+  } catch (e) {
+    console.warn('[ConsentShare] switch to one-way failed:', e?.message);
+    return false;
+  }
+}
+
+/**
+ * For the banner script (cdnTest.js): hosts of linked sites that are not on Growth, judged the
+ * way the dashboard and the save do (resolveEffectivePlanId). `skipId` = the site being served
+ * (cdnTest already knows its plan). A failed lookup counts as Growth, so an error never
+ * switches a family. Lookups run in parallel.
+ */
+export async function linkedSitesOffGrowth(db, env, share, skipId) {
+  const rows = (share?.linked || []).filter((r) => String(r.id) !== String(skipId));
+  const plans = await Promise.all(rows.map((r) => resolveEffectivePlanId(db, env, String(r.id)).catch(() => null)));
+  return rows.filter((_, i) => plans[i] != null && !planOk(plans[i])).map((r) => normalizeDomain(r.domain));
 }
 
 /**
@@ -301,6 +338,8 @@ export async function consentShareForBanner(db, site) {
     showList: noticeOf(primary),
     listUrl: listUrlOf(primary),
     hosts: results.map((r) => normalizeDomain(r.domain)).filter(Boolean),
+    linked: results.filter((r) => String(r.id) !== p), // rows, for the two-way plan check
+
     // Family members on a DIFFERENT main domain: no shared cookie reaches them, so the bridge
     // hands the choice over on links to these hosts (cdnTest only).
     xhosts: results

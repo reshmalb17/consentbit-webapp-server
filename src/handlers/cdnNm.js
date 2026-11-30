@@ -2651,8 +2651,16 @@ ${inlineConfig}
     if (!src || "string" != typeof src) return null;
     var lower = src.toLowerCase();
     if (0 !== lower.indexOf("http")) return null;
-    for (var i = 0; i < KNOWN_TRACKER_DOMAINS.length; i++)
-      if (-1 !== lower.indexOf(KNOWN_TRACKER_DOMAINS[i].domain)) return KNOWN_TRACKER_DOMAINS[i].category;
+    // Match on the HOSTNAME, not anywhere in the URL: a substring test made "t.co" match
+    // "hubspot.com" (hubspo-t.co-m), so the HubSpot chat iframe — and any iframe on a host
+    // ending in "t.com" — was blocked as marketing. Substring is kept only as a fallback
+    // for a URL that will not parse.
+    var host = "";
+    try { host = new URL(src).hostname.toLowerCase(); } catch (hostErr) {}
+    for (var i = 0; i < KNOWN_TRACKER_DOMAINS.length; i++) {
+      var trackerDomain = KNOWN_TRACKER_DOMAINS[i].domain;
+      if (host ? host === trackerDomain || host.slice(-(trackerDomain.length + 1)) === "." + trackerDomain : -1 !== lower.indexOf(trackerDomain)) return KNOWN_TRACKER_DOMAINS[i].category;
+    }
     for (var r = 0; r < customCookieRules.length; r++) {
       var rule = customCookieRules[r];
       if (rule && rule.scriptUrlPattern) try {

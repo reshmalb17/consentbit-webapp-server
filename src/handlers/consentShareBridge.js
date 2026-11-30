@@ -188,7 +188,9 @@ document.addEventListener('keydown',function(e){if(e.key==='Enter')deco(e);},tru
 var N=S.notice;
 if(N&&canWrite&&N.hosts&&N.hosts.length){
 var lang=String(N.lang||'en').toLowerCase().split('-')[0];
-if(N.auto){try{var nl=String(navigator.language||'').toLowerCase().split('-')[0];if(N.text[nl])lang=nl;}catch(e){}}
+/* A translated page (<html lang> + hreflang alternates, as the banner's own page-locale swap) wins. */
+var pl='';try{var hl=String(document.documentElement.getAttribute('lang')||'').trim().toLowerCase().replace(/_/g,'-').split('-')[0];if(hl&&hl!==lang&&N.text[hl]&&document.querySelector('link[rel="alternate"][hreflang]'))pl=hl;}catch(e){}
+if(pl)lang=pl;else if(N.auto){try{var nl=String(navigator.language||'').toLowerCase().split('-')[0];if(N.text[nl])lang=nl;}catch(e){}}
 var txt=(N.text[lang]||N.text.en).replace('{sites}',N.hosts.join(', '));
 var sel=IAB?'#consentBitBanner .consentBit-notice-des':'#cb-initial-banner .cb-banner-body';
 var put=function(){try{var box=document.querySelector(sel);if(!box||box.querySelector('.cb-shared-note'))return;var p=document.createElement('p');p.className='cb-shared-note';p.textContent=txt;if(N.url){var a=document.createElement('a');a.href=N.url;a.target='_blank';a.rel='noopener';a.textContent=(N.linkText[lang]||N.linkText.en);a.style.cssText='color:inherit;text-decoration:underline;margin-left:4px;';p.appendChild(document.createTextNode(' '));p.appendChild(a);}p.style.cssText='margin:8px 0 0;font-size:12px;line-height:1.4;opacity:.85;';box.appendChild(p);}catch(e){}};
