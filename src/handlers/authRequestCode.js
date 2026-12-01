@@ -170,8 +170,13 @@ export async function handleAuthRequestCode(request, env, ctx) {
   }
 
   // Run user lookup and hash computation in parallel — neither depends on the other
+  // The lookup is retried once: a single transient D1 error here used to surface as
+  // "Our server is busy right now" on the login screen.
   const [existingUser, codeHash] = await Promise.all([
-    getUserByEmail(db, email),
+    getUserByEmail(db, email).catch((e) => {
+      console.warn('[AuthRequestCode] user lookup failed, retrying once:', e?.message || e);
+      return getUserByEmail(db, email);
+    }),
     sha256Hex(`${purpose}|${email}|${code}|${salt}`),
   ]);
 

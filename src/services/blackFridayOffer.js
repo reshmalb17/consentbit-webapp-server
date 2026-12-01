@@ -5,13 +5,13 @@
 // Basic + Essential → BF20OFF (20%), Growth → BF30OFF (30%), both 3 months (Stripe).
 // Each plan has its own end time, matching the expiry of its Stripe promotion code.
 // Past that time nothing is applied for that plan. To end an offer early, move its time back.
-//   BF20OFF (Basic/Essential) expires 2026-11-30 18:29 UTC.
-//   BF30OFF (Growth)          expires 2026-11-30 18:29 UTC.
+//   BF20OFF (Basic/Essential) expires 2026-12-01 07:59 UTC (Nov 30 11:59 PM PST).
+//   BF30OFF (Growth)          expires 2026-12-01 07:59 UTC (Nov 30 11:59 PM PST).
 
 const OFFER_BY_PLAN = {
-  basic: { promotionCodeId: 'promo_1UakZMJwcuG9163My19Z7s03', activeUntilMs: Date.parse('2026-11-30T18:29:00Z') }, // BF20OFF
-  essential: { promotionCodeId: 'promo_1UakZMJwcuG9163My19Z7s03', activeUntilMs: Date.parse('2026-11-30T18:29:00Z') }, // BF20OFF
-  growth: { promotionCodeId: 'promo_1UakbBJwcuG9163MHJ5xP4EW', activeUntilMs: Date.parse('2026-11-30T18:29:00Z') }, // BF30OFF
+  basic: { promotionCodeId: 'promo_1Uha48JwcuG9163M11ETwTPe', activeUntilMs: Date.parse('2026-12-01T07:59:00Z') }, // BF20OFF
+  essential: { promotionCodeId: 'promo_1Uha48JwcuG9163M11ETwTPe', activeUntilMs: Date.parse('2026-12-01T07:59:00Z') }, // BF20OFF
+  growth: { promotionCodeId: 'promo_1Uha0iJwcuG9163MQPthoTxz', activeUntilMs: Date.parse('2026-12-01T07:59:00Z') }, // BF30OFF
 };
 
 /**
@@ -21,8 +21,12 @@ const OFFER_BY_PLAN = {
  * change fails with "Promotion code could not be verified" (2026-11-27).
  */
 export function defaultPromotionCodeForPlan(planId, now = Date.now(), env = null) {
-  if (/^(sk|rk)_test_/.test(String(env?.STRIPE_SECRET_KEY || ''))) return null;
-  const offer = OFFER_BY_PLAN[planId];
-  if (!offer || now >= offer.activeUntilMs) return null;
-  return offer.promotionCodeId;
+  // Black Friday ended 2026-12-01 — automatic coupon is commented out, so no default code is
+  // applied anywhere (changeTier, createCheckoutSession, webflowUpgrade, framerUpgrade).
+  // For the next offer: put the new promo ids + end times in OFFER_BY_PLAN and restore the lines below.
+  return null;
+  // if (/^(sk|rk)_test_/.test(String(env?.STRIPE_SECRET_KEY || ''))) return null;
+  // const offer = OFFER_BY_PLAN[planId];
+  // if (!offer || now >= offer.activeUntilMs) return null;
+  // return offer.promotionCodeId;
 }

@@ -62,8 +62,21 @@ async function _runEnsureSchema(db) {
     if (stamped && Number(stamped.version) === SCHEMA_VERSION) {
       return;
     }
-  } catch (_) {
-    // SchemaVersion table does not exist yet — run the full migration below.
+  } catch (e) {
+    // "no such table" = SchemaVersion does not exist yet — run the full migration below.
+    // Anything else is a transient D1 error (timeout / dropped connection): check once
+    // more before paying for 108 DDL statements against a database that is already struggling.
+    if (!/no such table/i.test(String(e?.message || e))) {
+      console.warn('[ensureSchema] version check failed, retrying once:', e?.message || e);
+      try {
+        const stamped = await db.prepare('SELECT version FROM SchemaVersion WHERE id = 1').first();
+        if (stamped && Number(stamped.version) === SCHEMA_VERSION) {
+          return;
+        }
+      } catch (_) {
+        // Still failing — fall through to the full migration, as before.
+      }
+    }
   }
 
   // Diagnostic: this only ever logs on the FIRST request to a fresh isolate.
