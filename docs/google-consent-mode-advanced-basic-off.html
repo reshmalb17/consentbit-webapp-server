@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Consent Mode: Advanced, Basic and Off</title>
+<meta name="description" content="How to choose Advanced, Basic or Off for Google Consent Mode in ConsentBit, what each setting does, and how to check it on your site.">
+<!-- Publish at https://www.consentbit.com/articles/google-consent-mode-advanced-basic-off
+     (linked from the dashboard: Cookie Banner > General > Google Consent Mode card > "Advanced, Basic and Off explained"). -->
+<style>
+  :root {
+    --text: #1f2328; --muted: #59636e; --line: #d0d7de; --soft: #f6f8fa;
+    --link: #0969da; --note-bg: #fff8c5; --note-line: #d4a72c;
+    --tip-bg: #ddf4ff; --tip-line: #54aeff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--text);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 23px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  .lead { color: var(--muted); font-size: 18px; margin: 0 0 24px; }
+  a { color: var(--link); }
+  code { font: 0.88em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+    border: 1px solid #eaeef2; border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+  pre { background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px;
+    overflow-x: auto; font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre code { background: none; border: 0; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 20px; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border: 1px solid var(--line); }
+  th { background: var(--soft); font-weight: 600; }
+  td code { white-space: nowrap; }
+  .note { background: var(--note-bg); border: 1px solid var(--note-line); border-radius: 6px; padding: 12px 16px; margin: 16px 0; }
+  .tip { background: var(--tip-bg); border: 1px solid var(--tip-line); border-radius: 6px; padding: 12px 16px; margin: 16px 0; }
+  .toc { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 14px 20px; margin: 0 0 28px; font-size: 15px; }
+  .toc ul { margin: 6px 0 0; padding-left: 20px; }
+  @media (max-width: 600px) { h1 { font-size: 26px; } td code { white-space: normal; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Google Consent Mode: Advanced, Basic and Off</h1>
+<p class="lead">ConsentBit passes your visitors' consent choices to Google tags through Google Consent Mode v2. This article explains the three settings you can choose (Advanced, Basic and Off), what each one does on your website, and how to check that it works.</p>
+
+<nav class="toc">
+  <strong>On this page</strong>
+  <ul>
+    <li><a href="#overview">Advanced, Basic and Off at a glance</a></li>
+    <li><a href="#change">Where to change the setting</a></li>
+    <li><a href="#advanced">Advanced consent mode (default)</a></li>
+    <li><a href="#basic">Basic consent mode</a></li>
+    <li><a href="#off">Off</a></li>
+    <li><a href="#install">Installation requirements</a></li>
+    <li><a href="#verify">Check that it works</a></li>
+    <li><a href="#faq">Questions</a></li>
+  </ul>
+</nav>
+
+<p>Consent Mode is a way to pass consent choices to Google tags. Deciding which consent your website needs to collect, and from whom, is up to you and your legal advisers. For background on Consent Mode itself, see <a href="https://www.consentbit.com/articles/google-consent-mode-v2">Google Consent Mode v2</a> and Google's <a href="https://support.google.com/google-ads/answer/10000067">About consent mode</a>.</p>
+
+<h2 id="overview">Advanced, Basic and Off at a glance</h2>
+<p>Google describes two ways to implement consent mode:</p>
+<ul>
+  <li><strong>Basic consent mode:</strong> "When you implement consent mode in its basic version, you prevent Google tags from loading until a user interacts with a consent banner."</li>
+  <li><strong>Advanced consent mode:</strong> "When you implement consent mode in its advanced version, Google tags load when a user opens the website or app."</li>
+</ul>
+<p>ConsentBit supports both, and also lets you turn Consent Mode off.</p>
+<table>
+  <tr><th></th><th>Advanced (default)</th><th>Basic</th><th>Off</th></tr>
+  <tr><td><strong>Google tags before the visitor chooses</strong></td><td>Load when the page opens</td><td>Blocked</td><td>Blocked</td></tr>
+  <tr><td><strong>Consent Mode commands sent by ConsentBit</strong></td><td>Default (denied) on page load, update on every choice</td><td>Default with the visitor's choices when they accept, update on every later change</td><td>None</td></tr>
+  <tr><td><strong>Data sent to Google before the visitor chooses</strong></td><td>Cookieless pings only (no Google cookies are set while consent is denied)</td><td>None</td><td>None</td></tr>
+  <tr><td><strong>If the visitor rejects</strong></td><td>Tags stay loaded with consent denied and send cookieless pings</td><td>Tags never load; nothing is sent to Google</td><td>Tags never load; nothing is sent to Google</td></tr>
+  <tr><td><strong>If the visitor accepts</strong></td><td>Tags update to the visitor's choice right away</td><td>Tags load with the visitor's choice</td><td>Tags load without any consent information</td></tr>
+  <tr><td><strong>Conversion modeling</strong></td><td>Google can use cookieless pings for advertiser-specific modeling</td><td>Google uses a general model</td><td>No consent information is sent to Google</td></tr>
+</table>
+
+<h2 id="change">Where to change the setting</h2>
+<ol>
+  <li>In the ConsentBit dashboard, open your site and go to <strong>Cookie Banner → General</strong>.</li>
+  <li>In the <strong>Google Consent Mode (GCM)</strong> card, set the two switches:
+    <ul>
+      <li><strong>Support Google Consent Mode</strong>: send Google the visitor's consent choices (Consent Mode default and update commands).</li>
+      <li><strong>Allow Google tags to fire before consent</strong>: shown only when the first switch is on.</li>
+    </ul>
+  </li>
+  <li>Click <strong>Publish</strong>. The new setting applies to your live site straight away. The card shows the mode in use, for example <em>Current mode: Basic</em>.</li>
+</ol>
+<table>
+  <tr><th>Support Google Consent Mode</th><th>Allow Google tags to fire before consent</th><th>Mode</th></tr>
+  <tr><td>On</td><td>On</td><td><strong>Advanced</strong> (default for every site)</td></tr>
+  <tr><td>On</td><td>Off</td><td><strong>Basic</strong></td></tr>
+  <tr><td>Off</td><td>(hidden)</td><td><strong>Off</strong></td></tr>
+</table>
+<p>These settings are available on every ConsentBit plan.</p>
+
+<h2 id="advanced">Advanced consent mode (default)</h2>
+<p>Advanced mode is what every ConsentBit site uses unless you change it. You don't need to change any settings.</p>
+<ul>
+  <li>Your Google tags (Google Analytics 4, Google Ads, Floodlight and Google Tag Manager) load as soon as the page opens.</li>
+  <li>Before they run, ConsentBit sends a Consent Mode <strong>default</strong> with <code>ad_storage</code>, <code>ad_user_data</code>, <code>ad_personalization</code>, <code>analytics_storage</code>, <code>functionality_storage</code> and <code>personalization_storage</code> set to <code>denied</code>, and <code>security_storage</code> set to <code>granted</code>.</li>
+  <li>While consent is denied, Google tags don't set Google cookies. They send cookieless pings instead.</li>
+  <li>When the visitor makes a choice, and whenever they change it, ConsentBit sends a Consent Mode <strong>update</strong> with the new values, and the tags adjust right away.</li>
+  <li>Returning visitors get their saved choice on every page.</li>
+</ul>
+<p>ConsentBit also sets <code>ads_data_redaction</code> and <code>url_passthrough</code> to <code>true</code>. See <a href="https://www.consentbit.com/articles/google-consent-mode-v2#other-settings">Other settings ConsentBit applies</a>.</p>
+
+<h2 id="basic">Basic consent mode</h2>
+<p>In Basic mode, ConsentBit keeps your Google tags from loading until the visitor interacts with the banner and accepts.</p>
+<ul>
+  <li>Before the visitor chooses, Google tags are blocked and <strong>nothing is sent to Google</strong>. ConsentBit doesn't send any Consent Mode command either.</li>
+  <li>When the visitor accepts <strong>Analytics</strong> or <strong>Marketing</strong>, ConsentBit sends the Consent Mode <strong>default</strong> with the visitor's actual choices (for example, <code>analytics_storage</code> granted and the advertising types denied). Then your Google tags load, so they start with the right consent state.</li>
+  <li>If the visitor rejects (or accepts only categories that don't apply to Google tags), your Google tags never load and nothing is sent to Google.</li>
+  <li>If the visitor later changes or withdraws their choice, ConsentBit sends a Consent Mode <strong>update</strong> straight away, so Google tags stop using the consent types the visitor withdrew.</li>
+  <li>Returning visitors who accepted earlier get the default with their saved choice on page load, before the Google tags run.</li>
+</ul>
+<p>ConsentBit sets <code>ads_data_redaction</code> and <code>url_passthrough</code> in Basic mode too, at the same time as the default.</p>
+
+<div class="note"><strong>Visitors who see the opt-out banner.</strong> The opt-out banner (CCPA and other US state laws) doesn't ask visitors to accept first. For these visitors, Google tags load and Consent Mode works as in Advanced mode, with consent granted unless the visitor opts out or their browser sends a Global Privacy Control signal.</div>
+
+<h3 id="basic-network">Keep the Google tag file from downloading before consent (optional)</h3>
+<p>In Basic mode, ConsentBit stops your Google tag from <strong>running</strong> before consent. If the tag is written directly in your page's HTML, the browser may still <strong>download</strong> the tag file (for example <code>gtag/js?id=G-…</code>) as soon as it reads the page, before any script can act. The downloaded file doesn't run, sets no cookies, and sends no data to Google, but it appears in your browser's Network tab.</p>
+<p>If you don't want the file downloaded at all before consent, mark both parts of your Google tag with <code>type="text/plain"</code> and a <code>data-consentbit-category</code> attribute. The browser then treats the tag as plain text, and ConsentBit loads it only after the visitor accepts that category:</p>
+<pre><code>&lt;head&gt;
+  &lt;!-- 1. ConsentBit: first --&gt;
+  &lt;script id="consentbit" src="https://manager.consentbit.com/consentbit/YOUR-SCRIPT-ID/script.js"&gt;&lt;/script&gt;
+
+  &lt;!-- 2. Google tag: loaded by ConsentBit after the visitor accepts Analytics --&gt;
+  &lt;script type="text/plain" data-consentbit-category="analytics" async
+          src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"&gt;&lt;/script&gt;
+  &lt;script type="text/plain" data-consentbit-category="analytics"&gt;
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-XXXXXXXXXX');
+  &lt;/script&gt;
+&lt;/head&gt;</code></pre>
+<table>
+  <tr><th>Your Google tag</th><th><code>data-consentbit-category</code></th></tr>
+  <tr><td>Google Analytics 4</td><td><code>analytics</code></td></tr>
+  <tr><td>Google Ads or Floodlight</td><td><code>marketing</code></td></tr>
+  <tr><td>One tag for both Analytics and Ads</td><td><code>analytics,marketing</code> (loads only when the visitor accepts both)</td></tr>
+</table>
+<div class="tip"><strong>Use this markup only in Basic or Off mode.</strong> In Advanced mode it would keep the tag blocked until the visitor accepts, so Google would get no cookieless pings before consent. To go back to Advanced, remove <code>type="text/plain"</code> and <code>data-consentbit-category</code> from the tag.</div>
+<p>Google Tag Manager's standard snippet adds the container file from a script, not from your page's HTML, so the browser doesn't download it early. You don't need this markup for Google Tag Manager.</p>
+
+<h2 id="off">Off</h2>
+<p>With <strong>Support Google Consent Mode</strong> turned off, ConsentBit doesn't use Consent Mode at all:</p>
+<ul>
+  <li>ConsentBit sends <strong>no</strong> Consent Mode commands (no default, no update).</li>
+  <li>Your Google tags are blocked like any other tracker until the visitor accepts the category they belong to:
+    <table>
+      <tr><th>Google tag</th><th>Loads after the visitor accepts</th></tr>
+      <tr><td>Google Analytics 4 (<code>G-</code>)</td><td>Analytics</td></tr>
+      <tr><td>Google Ads (<code>AW-</code>) and Floodlight (<code>DC-</code>)</td><td>Marketing</td></tr>
+      <tr><td>Google Tag Manager (<code>GTM-</code>)</td><td>Analytics <strong>and</strong> Marketing. Tags inside the container can't see a consent signal in this mode, so the container loads only when both are accepted.</td></tr>
+    </table>
+  </li>
+  <li>If the visitor rejects, the tags never load and nothing is sent to Google.</li>
+  <li>If a visitor withdraws consent, Google tags that already loaded stay until the visitor opens another page. From the next page on, they're blocked again.</li>
+</ul>
+<div class="note"><strong>Before you choose Off:</strong> Google receives no consent information for your visitors in this mode. Google requires consent signals for some features and regions, for example for visitors in the European Economic Area (EEA) and the UK. Without them, features such as conversion modeling, remarketing and audience building may be limited. Check <a href="https://support.google.com/google-ads/answer/10000067">Google's consent mode guidance</a> for your account before you turn Consent Mode off.</div>
+
+<h2 id="install">Installation requirements</h2>
+<h3>Script order (all modes)</h3>
+<p>Put the ConsentBit script <strong>first</strong> in your page's <code>&lt;head&gt;</code>, above your Google tag, and don't add <code>async</code> or <code>defer</code> to it. A Google tag placed above the ConsentBit script runs before ConsentBit loads: in Advanced mode it starts without the consent default, and in Basic and Off mode ConsentBit can't block it. The ConsentBit apps for Webflow and Framer add the script to your page's <code>&lt;head&gt;</code> for you. If you've also added a Google tag in your site's custom code, make sure it comes after the ConsentBit script.</p>
+
+<h3>Google Tag Manager template</h3>
+<p>The Advanced, Basic and Off switches apply when the ConsentBit script is on your page (script install, Webflow app or Framer). If you load ConsentBit through the <strong>ConsentBit CMP</strong> template in Google Tag Manager, the template always sets the Consent Mode defaults inside Google Tag Manager, so your site works in Advanced mode whatever the switches say. To use Basic or Off, add the ConsentBit script to your site's <code>&lt;head&gt;</code> directly instead of loading it through the template.</p>
+<p>If you keep the template, you can get Basic behaviour with Google Tag Manager's own consent settings: open each Google tag, go to <strong>Advanced Settings → Consent Settings</strong>, choose <strong>Require additional consent for tag to fire</strong>, and add <code>analytics_storage</code> (Google Analytics) or <code>ad_storage</code> (Google Ads and Floodlight). See <a href="https://www.consentbit.com/articles/google-consent-mode-v2#configure-basic">Set up basic consent mode</a>.</p>
+
+<h3>IAB TCF banner</h3>
+<p>With the IAB TCF banner, Google reads consent from the TCF string, so these switches don't apply and are hidden in the dashboard. The TCF banner keeps Google tags waiting until the visitor makes a choice.</p>
+
+<h2 id="verify">Check that it works</h2>
+<p>Open your site in a private (incognito) window, so you start as a new visitor. Then use one of these:</p>
+<ul>
+  <li><strong>Google Tag Assistant:</strong> open <a href="https://tagassistant.google.com/">tagassistant.google.com</a>, connect your site, and open the <strong>Consent</strong> tab.</li>
+  <li><strong>Browser console:</strong> type <code>dataLayer</code> to see the Consent Mode commands on the page.</li>
+  <li><strong>Network tab:</strong> filter by <code>collect</code> to see requests to Google Analytics. The <code>gcs</code> parameter in each request shows the consent state Google received: <code>G100</code> = analytics and ads denied, <code>G101</code> = analytics granted and ads denied, <code>G111</code> = both granted.</li>
+</ul>
+<table>
+  <tr><th>Mode</th><th>Before you choose</th><th>After you click Accept all</th><th>After you click Reject all</th></tr>
+  <tr><td><strong>Advanced</strong></td><td>A <code>consent default</code> with everything denied appears first. The Google tag loads. Analytics requests have <code>gcs=G100</code>.</td><td>A <code>consent update</code> with everything granted. Requests have <code>gcs=G111</code>.</td><td>A <code>consent update</code> with everything denied. Requests stay at <code>gcs=G100</code>.</td></tr>
+  <tr><td><strong>Basic</strong></td><td>No <code>consent</code> entry. The Google tag hasn't run, and there are no <code>collect</code> requests.</td><td>A <code>consent default</code> with your choices appears first, then the tag loads. Requests have <code>gcs=G111</code>, also after you reload the page.</td><td>No <code>consent</code> entry and no <code>collect</code> requests, also after you reload the page.</td></tr>
+  <tr><td><strong>Off</strong></td><td>No <code>consent</code> entry. The Google tag hasn't run, and there are no <code>collect</code> requests.</td><td>Still no <code>consent</code> entry. The tag loads, and its requests carry no consent state.</td><td>No <code>consent</code> entry and no <code>collect</code> requests.</td></tr>
+</table>
+<p>To test a withdrawal, accept first, then reopen the banner preferences and turn Analytics and Marketing off. In Advanced and Basic mode you'll see a <code>consent update</code> with the types denied.</p>
+
+<h3>"Check now" and debug mode</h3>
+<p>The <strong>Check now</strong> button in the Google Consent Mode card, and <a href="https://www.consentbit.com/articles/debug-mode">debug mode</a>, load your page as a new visitor who hasn't made a choice yet. They're built to check Advanced mode, where the consent default must be set before your Google tags. In Basic and Off mode no Consent Mode command is sent at that point by design, so they show warnings such as <em>No consent default found on this page</em> and <em>The ConsentBit developer ID was not found</em>. In these modes, use the table above to check your setup instead. In Basic mode, debug mode shows the default and the developer ID after you accept.</p>
+
+<h2 id="faq">Questions</h2>
+<h3>Which mode should I choose?</h3>
+<p>Advanced is the default. Google tags can then send cookieless pings while consent is denied, which Google can use for advertiser-specific conversion modeling. Choose Basic if you don't want Google tags to load at all before the visitor accepts. Choose Off only if you don't use Consent Mode with your Google tags; see the note under <a href="#off">Off</a>.</p>
+
+<h3>Does changing the mode affect visitors who already made a choice?</h3>
+<p>No. Their saved choice is kept. From their next page view, ConsentBit applies the new mode to that choice.</p>
+
+<h3>Do I need to change my Google tag when I change the mode?</h3>
+<p>No. Keep your Google tag below the ConsentBit script and ConsentBit handles the rest. The only exception is the optional <code>type="text/plain"</code> markup described under <a href="#basic-network">Basic consent mode</a>, which you should remove if you switch back to Advanced.</p>
+
+<h3>Where can I read Google's documentation?</h3>
+<ul>
+  <li><a href="https://support.google.com/google-ads/answer/10000067">About consent mode</a> (Google Ads Help)</li>
+  <li><a href="https://developers.google.com/tag-platform/security/concepts/consent-mode">Consent mode overview</a> (Google for Developers)</li>
+  <li><a href="https://developers.google.com/tag-platform/security/guides/consent">Set up consent mode on websites</a> (Google for Developers)</li>
+</ul>
+
+</main>
+</body>
+</html>
