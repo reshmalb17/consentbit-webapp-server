@@ -1586,7 +1586,7 @@ async function _handleCDNScript(request, env, url) {
 
   // Page languages (CookieYes-style, 2026-11-18): the banner follows the page's
   // <html lang> (or window.CONSENTBIT_LANGUAGE) for the languages the owner enabled in
-  // the webapp (translations.config.pageLanguages). Essential/Growth, behind
+  // the webapp (translations.config.pageLanguages). Growth only, max 10 languages, behind
   // PAGE_LANGUAGES = "1". Not for IAB (official translations), and not when a regional
   // override already picked the language (Quebec/Brazil is a legal requirement). The
   // switch happens in the browser, so the notice-version proof below still records the

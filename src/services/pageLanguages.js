@@ -1,4 +1,5 @@
-// Page-language banner (CookieYes-style), 2026-11-18. Essential + Growth.
+// Page-language banner (CookieYes-style), 2026-11-18. Growth only since 2026-12-02
+// (was Essential + Growth), at most PAGE_LANGUAGE_LIMIT languages per site.
 //
 // The banner follows the language of the PAGE, not the visitor's country or browser:
 // the runtime reads window.CONSENTBIT_LANGUAGE (for pages with no lang attribute) or
@@ -14,7 +15,7 @@
 // Localize test uses). Only the enabled languages are shipped, so a site with none
 // pays nothing in script size.
 //
-// Gated in cdnM.js on env.PAGE_LANGUAGES === '1', the plan (Essential/Growth), not IAB
+// Gated in cdnM.js on env.PAGE_LANGUAGES === '1', the plan (Growth), not IAB
 // (the IAB banner keeps its official translations), and no regional override (Quebec /
 // Brazil "Regional requirements" wins, because that one is a legal requirement).
 
@@ -24,7 +25,10 @@ import { EXTRA_PAGE_TRANSLATIONS } from '../data/pageLanguageTranslations.js';
 // The 10 Designer-App languages + the page-only ones (31 more, 2026-11-18).
 const ALL_SETS = { ...LOCALE_TRANSLATIONS, ...EXTRA_PAGE_TRANSLATIONS };
 
-export const PAGE_LANGUAGE_PLANS = ['essential', 'growth'];
+export const PAGE_LANGUAGE_PLANS = ['growth'];
+
+/** Most extra languages one site may serve (the published language is not counted). */
+export const PAGE_LANGUAGE_LIMIT = 10;
 
 /** Language codes an owner may enable (lowercase, as matched against <html lang>). */
 export const PAGE_LANGUAGE_CODES = Object.keys(ALL_SETS);
@@ -96,6 +100,8 @@ export function buildPageLanguageSets(pageLanguages, enText, textSetSwitches) {
     if (code === published) continue;
     const base = ALL_SETS[code];
     if (!base) continue;
+    // Over the limit (hand-edited save, or saved before the limit): the first ones win.
+    if (Object.keys(sets).length >= PAGE_LANGUAGE_LIMIT) break;
     // pageLang: the exact tag for the banner lang attribute (pt-br, zh-tw).
     const set = { ...base, pageLang: code };
     for (const key of textSetSwitches || []) {
