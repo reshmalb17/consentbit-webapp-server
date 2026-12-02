@@ -51,7 +51,7 @@ Advanced gives Google the most data for conversion modelling. Google recommends 
 - **Script order (Basic and Off).** The ConsentBit script must be in your page's `<head>` above your Google tag. A Google tag placed above ConsentBit runs before ConsentBit can block it.
 - **Google Tag Manager template.** Our Google Tag Manager template always sets Consent Mode defaults inside GTM, so these switches don't apply to a template install. To use Basic or Off, add the ConsentBit script to your site's `<head>` directly instead of loading it through the template.
 - **IAB TCF.** With IAB TCF enabled, Google reads consent from the TCF string, so these switches don't apply.
-- **Check now and debug mode** look for a Consent Mode default before your Google tags. In Basic and Off mode they report it as missing. That's expected.
+- **Check now and debug mode** know which mode you use. In Advanced mode they check that the consent default is set before your Google tags. In Basic mode they check that nothing is sent to Google before the visitor accepts. In Off mode they check that ConsentBit sends no consent signals.
 
 ## How to check it's working
 

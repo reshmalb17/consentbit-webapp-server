@@ -42,7 +42,8 @@ var GOOGLE_SRC=/googletagmanager\.com\/(gtag\/js|gtm\.js)/i;
 var TAG_ID=/\b(G|GTM|AW|DC|GT)-[A-Z0-9]{4,}\b/;
 
 /* ---- Part A: snapshot ---- */
-var snap={t:T0,gtmRan:!!W.google_tag_manager,gtmInstall:!!W.__cbGtmInstall,firstGoogle:-1,firstDefault:-1,queued:[],above:[],tcfAt:null,gtmAt:null};
+var snap={t:T0,gtmRan:!!W.google_tag_manager,gtmInstall:!!W.__cbGtmInstall,firstGoogle:-1,firstDefault:-1,queued:[],above:[],tcfAt:null,gtmAt:null,
+  async:!!(CS&&CS.hasAttribute&&(CS.hasAttribute('async')||CS.hasAttribute('defer')))};
 try{var L=W.dataLayer;if(L&&L.length){for(var i=0;i<L.length;i++){var it=L[i];if(!it)continue;
   if(it[0]==='consent'&&it[1]==='default'){if(snap.firstDefault<0)snap.firstDefault=i;}
   else if(it[0]==='js'||it[0]==='config'||it.event==='gtm.js'){if(snap.firstGoogle<0)snap.firstGoogle=i;var qn=it[0]==='config'?String(it[1]):(it.event==='gtm.js'?'GTM container':'gtag.js');if(snap.queued.indexOf(qn)<0)snap.queued.push(qn);}
@@ -80,9 +81,17 @@ var REQUIRED=['ad_storage','analytics_storage','ad_user_data','ad_personalizatio
 
 function tagIds(){var ids={};
   var L=W.dataLayer||[];for(var i=0;i<L.length;i++){var it=L[i];if(it&&it[0]==='config'&&REAL_ID.test(String(it[1])))ids[String(it[1])]=1;}
-  var S=D.getElementsByTagName('script');for(var j=0;j<S.length;j++){var m=(S[j].getAttribute('src')||'').match(/[?&]id=([A-Z]+-[A-Z0-9]+)/);if(m)ids[m[1]]=1;}
+  /* Blocked tags count too: ConsentBit moves a blocked src to data-cb-blocked-src, and the
+     GTM snippet is inline (its gtm.js never gets a src while blocked). */
+  var S=D.getElementsByTagName('script');for(var j=0;j<S.length;j++){var se=S[j],src=se.getAttribute('src')||se.getAttribute('data-cb-blocked-src')||'';
+    var m=src.match(/[?&]id=([A-Z]+-[A-Z0-9]+)/);if(m){ids[m[1]]=1;continue;}
+    if(src)continue;var tx=se.__ci||se.textContent||'';
+    if(/googletagmanager\.com\/(gtm\.js|gtag\/js)|gtag\(\s*['"]config/.test(tx)){var g=tx.match(/\b(G|GTM|AW|DC|GT)-[A-Z0-9]{4,}\b/g);if(g)for(var x=0;x<g.length;x++)ids[g[x]]=1;}}
   try{for(var k in (W.google_tag_manager||{})){if(/^(G|GTM|AW|DC|GT)-/.test(k))ids[k]=1;}}catch(_){}
   return Object.keys(ids);}
+/* Has the visitor made a choice in the banner? Same storage the consent bootstrap reads. */
+function hasChoice(){try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
+  if(k&&k.indexOf('consentbit_')===0&&k.indexOf('consentbit_prefs_')!==0){try{var v=JSON.parse(localStorage.getItem(k));if(v&&v.accepted)return true;}catch(_){}}}}catch(_){}return false;}
 function kv(o){var p=[];for(var i=0;i<REQUIRED.length;i++){var k=REQUIRED[i];if(o&&o[k])p.push(k+'='+o[k]);}return p.join('  ');}
 function googleHits(){var out=[];try{var E=performance.getEntriesByType('resource');for(var i=0;i<E.length;i++){var n=E[i].name;
   if(/\/g\/collect|google-analytics\.com\/(j|g)\/collect|googleadservices\.com\/pagead|doubleclick\.net\/(pagead|activity)|google\.com\/(pagead|ccm)\//.test(n)){
@@ -102,24 +111,37 @@ function check(){
     else if(it[0]==='set'&&it[1]==='developer_id.dN2Q3Yj')dev=true;
     else if((it[0]==='js'||it[0]==='config'||it.event==='gtm.js')&&googleIdx<0)googleIdx=i;}
   var ids=tagIds();
+  /* Consent Mode setting from the dashboard (worker sends gcmMode only when not Advanced).
+     A GTM-template install always runs Advanced, as the runtime does. */
+  var gm=snap.gtmInstall?'advanced':String(site.gcmMode||'advanced');
+  var adv=gm!=='basic'&&gm!=='off',MODE=gm==='off'?'Off':'Basic';
+  var running=!!W.google_tag_manager,chose=hasChoice();
+  var FIRST=(snap.async&&!snap.gtmInstall)?'Remove async (or defer) from the ConsentBit script tag so it runs before your Google tags.':'Load ConsentBit first in <head>.';
   function n(c,one,many){return c+' '+(c===1?one:many);}
   function add(s,title,detail,code,fix){R.push({s:s,title:title,detail:detail,code:code||'',fix:!!fix});}
 
   // 1. Consent default
   var T='Consent default';
   if(snap.gtmRan)add('warn',T,'A Google tag ran before ConsentBit loaded, so it started without consent settings. Load ConsentBit first in <head>, without async.','',true);
+  else if(gm==='off'){
+    if(def)add('info',T,'Consent Mode is off in ConsentBit, but other code on this page set a consent default.',kv(def));
+    else add('pass',T,'Consent Mode is off: ConsentBit sends no consent signals to Google, as set in your dashboard.');}
+  else if(gm==='basic'&&!def){
+    if(running&&!chose)add('warn',T,'Basic mode: a Google tag is running before the visitor has made a choice. Place your Google tag below the ConsentBit script.','',true);
+    else add('pass',T,'Basic mode: nothing is sent to Google before the visitor accepts. The consent default is set when they do.');}
   else if(snap.firstGoogle>=0&&(snap.firstDefault<0||snap.firstDefault>snap.firstGoogle)){
-    if(defIdx>=0&&(googleIdx<0||defIdx<googleIdx))add('warn',T,'Google tag commands were queued above ConsentBit. The default was moved in front of them, but the page should not rely on that. Load ConsentBit first in <head>.',snap.queued.join('  '),true);
-    else add('warn',T,'Google tag commands ran before the consent default. Load ConsentBit first in <head>.',snap.queued.join('  '),true);}
+    if(defIdx>=0&&(googleIdx<0||defIdx<googleIdx))add('warn',T,'Google tag commands were queued above ConsentBit. The default was moved in front of them, but the page should not rely on that. '+FIRST,snap.queued.join('  '),true);
+    else add('warn',T,'Google tag commands ran before the consent default. '+FIRST,snap.queued.join('  '),true);}
   else if(def){var miss=[];for(var r=0;r<REQUIRED.length;r++)if(!def[REQUIRED[r]])miss.push(REQUIRED[r]);
     if(miss.length)add('warn',T,'Required consent types are missing from the default.',miss.join('  '));
-    else add('pass',T,'Set before any Google tag.',kv(def));}
+    else add('pass',T,gm==='basic'?'Basic mode: set when the visitor accepted, before Google tags loaded.':'Set before any Google tag.',kv(def));}
   else if(snap.gtmInstall)add('info',T,'Set by the ConsentBit GTM template on Consent Initialization. See the Consent tab in GTM Preview.');
   else add('warn',T,'No consent default found on this page.','',true);
 
   // 2. Script order
   if(!snap.gtmInstall){
     if(snap.above.length)add('warn','Script order','A Google tag is placed above the ConsentBit script.',snap.above.join('  '),true);
+    else if(snap.async)add('warn','Script order','The ConsentBit script tag has async or defer, so your Google tags can run before it. Remove async and defer.','',true);
     else if(ids.length)add('pass','Script order','ConsentBit loads before your Google tags.');}
 
   // 3. Google requests
@@ -127,9 +149,12 @@ function check(){
   for(var h=0;h<hits.length;h++){if(!snap.gtmInstall&&hits[h].t<snap.t)early++;if(hits[h].ga){if(hits[h].gcs)states[hits[h].gcs]=1;else noState++;}}
   var st=Object.keys(states),gcs=st.length?'gcs='+st.join('  gcs='):'';
   if(early)add('warn','Google requests',n(early,'request was','requests were')+' sent before the consent default was set.',gcs,true);
-  if(noState)add('warn','Google requests',n(noState,'request was','requests were')+' sent without a consent state.','',true);
-  if(hits.length&&!early&&!noState)add('pass','Google requests',(hits.length===1?'1 request sent with a consent state.':hits.length+' requests sent, all with a consent state.'),gcs);
-  if(!hits.length)add('info','Google requests',isIab?'None sent yet. With the TCF banner, Google tags wait for consent (basic mode).':'None sent yet.');
+  if(!adv&&hits.length&&!chose&&!early)add('warn','Google requests',n(hits.length,'request was','requests were')+' sent before the visitor made a choice. In '+MODE+' mode Google tags wait for consent. Place your Google tag below the ConsentBit script.',gcs,true);
+  else if(!early){
+    if(noState&&gm==='off')add('info','Google requests',n(noState,'request was','requests were')+' sent after consent, without a consent state. Expected: Consent Mode is off.');
+    else if(noState)add('warn','Google requests',n(noState,'request was','requests were')+' sent without a consent state.','',true);
+    if(hits.length&&!noState)add('pass','Google requests',(hits.length===1?'1 request sent with a consent state.':hits.length+' requests sent, all with a consent state.'),gcs);}
+  if(!hits.length)add('info','Google requests',isIab?'None sent yet. With the TCF banner, Google tags wait for consent (basic mode).':adv?'None sent yet.':'None sent yet. In '+MODE+' mode Google tags wait until the visitor accepts.');
 
   // 4. TCF API (IAB banner only)
   if(isIab){var p=typeof W.__tcfapi==='function'?tcfPing():null,pc=p?'cmpId='+p.cmpId+'  cmpStatus='+p.cmpStatus:'';
@@ -141,15 +166,19 @@ function check(){
   //    customer sets or can fix, so it stays out of the panel (kept for support/reviewers).
   if(dev)add('pass','Developer ID','Set by ConsentBit.','developer_id.dN2Q3Yj');
   else if(snap.gtmInstall)add('info','Developer ID','Set by the ConsentBit GTM template.');
+  else if(gm==='off')add('info','Developer ID','Not set: Consent Mode is off.');
+  else if(gm==='basic'&&!def)add('info','Developer ID','Basic mode: set when the visitor accepts.');
   else add('warn','Developer ID','The ConsentBit developer ID was not found.');
   R[R.length-1].consoleOnly=true;
 
   // 6. Consent update
   if(upd)add('info','Consent update',n(updCount,'update','updates')+' received. Latest:',kv(upd));
+  else if(gm==='off')add('info','Consent update','None: Consent Mode is off, so ConsentBit sends no updates.');
+  else if(gm==='basic'&&def)add('info','Consent update','No changes yet. In Basic mode the first choice is sent as the consent default (above). Later changes show here.');
   else add('info','Consent update','None yet. Make a choice in the banner to test it.');
 
   // 7. Google tags found
-  add('info','Google tags',ids.length?'Detected on this page.':'None found on this page.',ids.join('  '));
+  add('info','Google tags',!ids.length?'None found on this page.':(!adv&&!running)?'Detected on this page. Blocked until the visitor accepts ('+MODE+' mode).':'Detected on this page.',ids.join('  '));
   return R;
 }
 
