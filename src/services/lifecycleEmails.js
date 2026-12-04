@@ -14,6 +14,7 @@
 
 import { sendCancellationEmail, sendScriptRemovedEmail } from './email.js';
 import { listAdminRecipientsFor } from './team.js';
+import { marketingPrefFor, firstNameOf } from './marketingSequence.js';
 
 /** Longest a cancel request waits for the email provider before answering. */
 const SEND_WAIT_MS = 4000;
@@ -99,10 +100,23 @@ export async function notifyScriptRemoved(env, db, site) {
       return 0;
     }
     const domain = site.customDomain || site.customdomain || site.domain || '';
+    // First email of marketing Sequence 5: carries an unsubscribe link and is not
+    // sent to an address that already unsubscribed from marketing emails.
+    let sent = 0;
     await Promise.allSettled(
-      recipients.map((r) => sendScriptRemovedEmail(env, null, { to: r.email, name: r.name, domain })),
+      recipients.map(async (r) => {
+        const pref = await marketingPrefFor(env, db, r.email).catch(() => null);
+        if (pref?.unsubscribed) return;
+        sent++;
+        await sendScriptRemovedEmail(env, null, {
+          to: r.email,
+          name: firstNameOf(r.name) || undefined,
+          domain,
+          unsubscribeUrl: pref?.unsubscribeUrl,
+        });
+      }),
     );
-    return recipients.length;
+    return sent;
   } catch (err) {
     console.warn('[lifecycleEmails] script-removed email failed (non-fatal)', err?.message || err);
     return 0;

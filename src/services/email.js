@@ -19,13 +19,18 @@
 // Core Brevo HTTP helper
 // ---------------------------------------------------------------------------
 
+// The marketing sequence is signed by Zita, so its replies go to that inbox.
+function marketingReplyTo(env) {
+  return { email: env.MARKETING_REPLY_TO || 'zita@seattlenewmedia.com', name: 'Zita, ConsentBit' };
+}
+
 /**
  * Send a single transactional email via the Brevo v3 API.
  *
  * @param {object} env  Cloudflare Worker env bindings
  * @param {{ to: string, name?: string, subject: string, html: string, text: string }} opts
  */
-export async function sendBrevoEmail(env, { to, name, subject, html, text, attachment }) {
+export async function sendBrevoEmail(env, { to, name, subject, html, text, attachment, replyTo }) {
   const apiKey   = env.BREVO_API_KEY;
   const fromEmail = env.BREVO_FROM_EMAIL;
   const fromName  = env.BREVO_FROM_NAME || 'ConsentBit';
@@ -36,7 +41,7 @@ export async function sendBrevoEmail(env, { to, name, subject, html, text, attac
   const payload = {
     sender:      { email: fromEmail, name: fromName },
     // email.consentbit.com has no MX — route replies to the monitored support inbox.
-    replyTo:     { email: env.BREVO_REPLY_TO || 'web@consentbit.com', name: fromName },
+    replyTo:     replyTo || { email: env.BREVO_REPLY_TO || 'web@consentbit.com', name: fromName },
     to:          [{ email: to, name: name || to }],
     subject,
     htmlContent: html,
@@ -79,7 +84,7 @@ const MUTED_EMAIL_RECIPIENTS = [
   '@platanhotels.pl',
 ];
 
-function isEmailMuted(to) {
+export function isEmailMuted(to) {
   const addr = String(to || '').trim().toLowerCase();
   if (!addr) return false;
   return MUTED_EMAIL_RECIPIENTS.some(m => (m.startsWith('@') ? addr.endsWith(m) : addr === m));
@@ -1169,52 +1174,141 @@ ConsentBit Team
 // Sent once per site when the daily check after a plan has ended finds the page
 // loading WITHOUT the ConsentBit script.
 //
-// DUMMY CONTENT — replace the subject, the paragraphs and the button label below
-// (HTML block and the plain-text block) before this is deployed.
-export function sendScriptRemovedEmail(env, ctx, { to, name, domain }) {
+// Sequence 5, first email (docs/marketing email.txt). unsubscribeUrl is optional.
+export function sendScriptRemovedEmail(env, ctx, { to, name, domain, unsubscribeUrl }) {
   if (skipMuted('sendScriptRemovedEmail', to)) return;
   const displayName = name || 'there';
-  const displayDomain = domain || 'your website';
-  const dashboardUrl = (env.WEBAPP_PUBLIC_URL || 'https://accounts.consentbit.com').replace(/\/$/, '') + '/dashboard';
 
-  const subject = ` I'm Curious to know, What Changed? ​`;
+  const subject = "I'm Curious to know, What Changed?";
+
+  const unsubscribeHtml = unsubscribeUrl
+    ? `<p style="margin:20px 0 0;color:#9ca3af;font-size:12px;">
+         <a href="${escHtml(unsubscribeUrl)}" style="color:#9ca3af;">Unsubscribe</a>
+       </p>`
+    : '';
+  const P = 'margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;';
 
   const html = layout(
-    `[DUMMY] We could not find the ConsentBit script on ${escHtml(displayDomain)}.`,
+    'A one-line reply is enough: what made you remove ConsentBit?',
     `
-    <p style="margin:0 0 14px;color:#111827;font-size:15px;line-height:1.6;">Hi ${escHtml(displayName)},</p>
-    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
-      [DUMMY] We checked <strong style="color:#111827;">${escHtml(displayDomain)}</strong> and the ConsentBit script is no longer on the site, so the cookie banner is not shown to your visitors.
-    </p>
-    <p style="margin:0 0 22px;color:#6b7280;font-size:15px;line-height:1.6;">
-      [DUMMY] If this was not intended, add the script back from your dashboard.
-    </p>
+    <p style="margin:0 0 14px;color:#111827;font-size:15px;line-height:1.6;">Hey ${escHtml(displayName)},</p>
+    <p style="${P}">I noticed that you removed ConsentBit from ${domain ? `<strong style="color:#111827;">${escHtml(domain)}</strong>` : 'your website'}.</p>
+    <p style="${P}">Before we try to win you back, I'd genuinely like to understand where we lacked.</p>
+    <p style="margin:0 0 8px;color:#6b7280;font-size:15px;line-height:1.6;">Was the cause of your cancellation:</p>
+    <ul style="margin:0 0 18px;padding-left:20px;color:#6b7280;font-size:15px;line-height:1.8;">
+      <li>Performance?</li>
+      <li>Setup?</li>
+      <li>Missing functionality?</li>
+      <li>Did you face errors?</li>
+      <li>You no longer needed a CMP infrastructure?</li>
+    </ul>
+    <p style="${P}">A one-line reply is enough. Tell me what happened by simply responding to this email.</p>
+    <p style="${P}">Your feedback will directly help us improve ConsentBit, and maybe personalise a solution for you?</p>
+    <p style="margin:18px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">Best Regards,<br/>Zita,<br/>Team ConsentBit</p>
+    ${unsubscribeHtml}
+    `
+  );
 
-    <a href="${escHtml(dashboardUrl)}" style="${BTN}">[DUMMY] Open dashboard</a>
+  const text = `Hey ${displayName},
 
-    ${HR}
+I noticed that you removed ConsentBit from ${domain || 'your website'}.
 
-    <p style="margin:0 0 18px;color:#6b7280;font-size:14px;line-height:1.6;">
-      [DUMMY] If you removed it on purpose, you can ignore this email. Reply to this email if you need help.
-    </p>
-    <p style="margin:18px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">Best regards,<br/>Team ConsentBit</p>
+Before we try to win you back, I'd genuinely like to understand where we lacked.
+
+Was the cause of your cancellation:
+- Performance?
+- Setup?
+- Missing functionality?
+- Did you face errors?
+- You no longer needed a CMP infrastructure?
+
+A one-line reply is enough. Tell me what happened by simply responding to this email.
+
+Your feedback will directly help us improve ConsentBit, and maybe personalise a solution for you?
+
+Best Regards,
+Zita,
+Team ConsentBit
+${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
+
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), to, name, subject, html, text })
+    .catch((e) => console.error('[Email] sendScriptRemovedEmail failed:', e?.message));
+  if (ctx?.waitUntil) ctx.waitUntil(send);
+  return send;
+}
+
+/**
+ * Sequence 5, second email: 20-30 days after the script-removed email
+ * (services/marketingSequence.js decides who gets it).
+ *
+ * @param {object} env
+ * @param {ExecutionContext|null} ctx
+ * @param {{ to: string, name?: string, unsubscribeUrl?: string }} opts
+ */
+export function sendWinbackEmail(env, ctx, { to, name, unsubscribeUrl }) {
+  const displayName = name || 'there';
+  const comeBackUrl = (env.WEBAPP_PUBLIC_URL || 'https://accounts.consentbit.com').replace(/\/$/, '') + '/dashboard';
+  const subject = "Let's give ConsentBit another try?";
+
+  const unsubscribeHtml = unsubscribeUrl
+    ? `<p style="margin:20px 0 0;color:#9ca3af;font-size:12px;">
+         <a href="${escapeHtml(unsubscribeUrl)}" style="color:#9ca3af;">Unsubscribe</a>
+       </p>`
+    : '';
+  const P = 'margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;';
+
+  const html = layout(
+    'Checking in, and what is new at ConsentBit.',
+    `
+    <p style="margin:0 0 14px;color:#111827;font-size:15px;line-height:1.6;">Hi ${escapeHtml(displayName)},</p>
+    <p style="${P}">It's been a while since you used ConsentBit, and I wanted to check in.</p>
+    <p style="${P}">I understand that priorities change, requirements evolve, and sometimes a tool just doesn't fit the moment.</p>
+    <p style="${P}">But we'd love to know if there's anything we could have done better. Whether it was pricing, features, setup experience, or something else, your feedback genuinely matters to us.</p>
+    <p style="${P}">And if you're considering coming back, we'd be happy to help you get started again.</p>
+    <p style="margin:0 0 8px;color:#111827;font-size:15px;font-weight:600;">Here's what you can do:</p>
+    <ul style="margin:0 0 22px;padding-left:20px;color:#6b7280;font-size:15px;line-height:1.8;">
+      <li>Revisit ConsentBit and explore what's new.</li>
+      <li>Find a plan that better fits your current needs.</li>
+      <li>Get in touch with our team for help with your setup.</li>
+    </ul>
+    <p style="margin:0 0 24px;"><a href="${escapeHtml(comeBackUrl)}" style="${BTN}">Come Back to ConsentBit</a></p>
+    <p style="${P}">Not ready to return? That's completely fine. Just hit reply and tell us what could have made your experience better.</p>
+    <p style="${P}">We hope to see you again!</p>
+    <p style="margin:18px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">Best Regards,<br/>Zita,<br/>Team ConsentBit</p>
+    ${unsubscribeHtml}
     `
   );
 
   const text = `Hi ${displayName},
 
-[DUMMY] We checked ${displayDomain} and the ConsentBit script is no longer on the site, so the cookie banner is not shown to your visitors.
+It's been a while since you used ConsentBit, and I wanted to check in.
 
-[DUMMY] If this was not intended, add the script back from your dashboard: ${dashboardUrl}
+I understand that priorities change, requirements evolve, and sometimes a tool just doesn't fit the moment.
 
-[DUMMY] If you removed it on purpose, you can ignore this email. Reply to this email if you need help.
+But we'd love to know if there's anything we could have done better. Whether it was pricing, features, setup experience, or something else, your feedback genuinely matters to us.
 
-Best regards,
+And if you're considering coming back, we'd be happy to help you get started again.
+
+Here's what you can do:
+- Revisit ConsentBit and explore what's new.
+- Find a plan that better fits your current needs.
+- Get in touch with our team for help with your setup.
+
+Come Back to ConsentBit: ${comeBackUrl}
+
+Not ready to return? That's completely fine. Just hit reply and tell us what could have made your experience better.
+
+We hope to see you again!
+
+Best Regards,
+Zita,
 Team ConsentBit
-`;
+${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, { to, name, subject, html, text })
-    .catch((e) => console.error('[Email] sendScriptRemovedEmail failed:', e?.message));
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), to, name, subject, html, text }).catch((error) => {
+    console.error('[Email] sendWinbackEmail failed:', error?.message);
+    throw error;
+  });
   if (ctx?.waitUntil) ctx.waitUntil(send);
   return send;
 }
@@ -1284,7 +1378,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, {
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env),
     to,
     name,
     subject,
@@ -1380,7 +1474,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, {
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env),
     to,
     name: companyName || name,
     subject,
@@ -1449,7 +1543,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, {
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env),
     to,
     name: companyName || name,
     subject,
@@ -1487,7 +1581,7 @@ export function sendFreeUserDay60Email(env, ctx, {
 
     <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
       If yes, our Basic Plan allows <strong>100,000 page views</strong>
-      along with <strong>750 scans</strong>, at just <strong>$8 per month!</strong>
+      along with <strong>750 scans</strong>, at just <strong>$9 per month!</strong>
     </p>
 
     <p style="margin:24px 0;">
@@ -1511,7 +1605,7 @@ export function sendFreeUserDay60Email(env, ctx, {
 
 Have you been experiencing amazing traffic on your website?
 
-If yes, our Basic Plan allows 100,000 page views along with 750 scans, at just $8 per month!
+If yes, our Basic Plan allows 100,000 page views along with 750 scans, at just $9 per month!
 
 Start your 14-day free trial today:
 ${CONSENTBIT_TRIAL_URL}
@@ -1582,7 +1676,7 @@ export function sendBasicUserDay60Email(env, ctx, {
 
     <p style="margin:20px 0 24px;">
       <a href="${CONSENTBIT_TRIAL_URL}" style="${BTN}">
-        Start your 14-day free trial today
+        Upgrade today
       </a>
     </p>
 
@@ -1648,7 +1742,7 @@ export function sendEssentialUserDay60Email(env, ctx, {
 
     <p style="margin:20px 0 24px;">
       <a href="${CONSENTBIT_TRIAL_URL}" style="${BTN}">
-        Start your 14-day free trial today
+        Upgrade today
       </a>
     </p>
 
@@ -1691,7 +1785,7 @@ export function sendEssentialUserDay60Email(env, ctx, {
 
 Introducing your next step: ConsentBit Growth.
 
-Start your 14-day free trial today:
+Upgrade today:
 ${CONSENTBIT_TRIAL_URL}
 
 Designed for growing businesses and websites that need more flexibility, scalability, and control over their consent management.

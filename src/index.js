@@ -66,7 +66,6 @@ import { handleAdminBackfillClickup } from './handlers/adminBackfillClickup.js';
 import { handleAdminReconcileStripe, runDailyStripeReconcile } from './handlers/adminReconcileStripe.js';
 import { handleAdminMicheleClickup } from './handlers/adminMicheleClickup.js';
 import { handleAdminTestScanReport } from './handlers/adminTestScanReport.js';
-import { processLifecycleMarketingEmails } from "./services/lifecycleEmails.js";
 
 
 
@@ -185,6 +184,9 @@ import {
 import { sendScanLimitEmail, sendPaymentFailureEmail } from './services/email.js';
 // New-tracker alerts after scheduled scans. No-op unless NEW_TRACKER_ALERTS is set.
 import { runNewTrackerAlerts, markScheduledScan } from './services/newTrackerAlerts.js';
+// Marketing email sequence (docs/marketing email.txt). No-op unless MARKETING_SEQUENCE is set.
+import { runMarketingSequence } from './services/marketingSequence.js';
+import { handleMarketingUnsubscribe } from './handlers/marketingUnsubscribe.js';
 
 // ---------------------------------------------------------------------------
 // Endpoint classification sets
@@ -1218,6 +1220,12 @@ export default {
         runNewTrackerAlerts(env, ctx, {
           now: new Date(event?.scheduledTime || Date.now()),
         }).catch((err) => console.warn('[NewTrackerAlerts] failed:', err?.message)),
+        // Marketing email sequence: day 1 / 45 / 60 after signup and the win-back
+        // email. No-op unless MARKETING_SEQUENCE is set ('dry-run' logs, 'on'
+        // emails); one worker only. See services/marketingSequence.js.
+        runMarketingSequence(env, ctx, {
+          now: new Date(event?.scheduledTime || Date.now()),
+        }).catch((err) => console.warn('[MarketingSequence] failed:', err?.message)),
       ])
     );
   },
@@ -1234,6 +1242,16 @@ export default {
     // ── Public embed asset (floating button logo) ─────────────────────────
     if (pathname === '/embed/floating-logo.svg' && request.method === 'GET') {
       return handleEmbedFloatingLogo(env);
+    }
+
+    // ── Unsubscribe link in marketing emails ──────────────────────────────
+    // Opened from an email: no session, no CSRF. GET shows a confirm button,
+    // POST records it. See handlers/marketingUnsubscribe.js.
+    if (pathname === '/email/unsubscribe') {
+      const unsubIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const unsubRl = checkRateLimit(`${unsubIp}:unsub`, 30);
+      if (!unsubRl.ok) return withSecurityHeaders(rateLimitedResponse(unsubRl));
+      return handleMarketingUnsubscribe(request, env, url);
     }
 
     // ── Banner test CDN — /cdn-test/<cdnScriptId>.js ───────────────────────

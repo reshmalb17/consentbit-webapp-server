@@ -117,6 +117,11 @@ COMBINED_INVOICES = "off"
 # "A new tracker showed up" emails after scheduled scans (services/newTrackerAlerts.js).
 # "off" | "dry-run" (log only) | "on". Shared D1: enable on ONE worker only.
 NEW_TRACKER_ALERTS = "on"
+# Marketing email sequence (services/marketingSequence.js, docs/marketing email.txt):
+# day 1 / 45 / 60 after signup, plus the win-back email 20-30 days after a script-removed
+# email. "off" | "dry-run" (logs who would be emailed, sends nothing) | "on".
+# Shared D1 with real customers: never "on" in Test; enable on ONE worker only.
+MARKETING_SEQUENCE = "dry-run"
 # Free fallback (services/freeFallback.js, 2026-11-05): when a site's paid plan ENDS
 # (card failed through dunning, or a cancellation reached its period end) the site moves
 # to the Free plan — only if no other site on the account already uses Free; otherwise it
@@ -230,10 +235,10 @@ name = "consent-webapp-manager-production"
 CB_FLOW_LOG = "0"
 # Law-requirement banner fixes — ON in production from 2026-10-16 (user decision).
 LAW_FIXES = "1"
-# Page-language banner — OFF in production until tested on the test worker.
-PAGE_LANGUAGES = "0"
-# Google Consent Mode tools — OFF in production until tested on the test worker.
-GCM_TOOLS = "0"
+# Page-language banner — ON in production from 2026-12-05 (user decision).
+PAGE_LANGUAGES = "1"
+# Google Consent Mode tools — ON in production from 2026-12-05 (user decision).
+GCM_TOOLS = "1"
 # Empty = banners post consents to https://manager.consentbit.com (cdnM.js fallback).
 API_BASE_URL = ""
 # Hosted cookie transparency page — OFF in production until verified on Test.
@@ -253,6 +258,9 @@ RETENTION_REMINDERS = "dry-run"
 # latest month, once). Must stay absent, or the real invoice will not go out.
 COMBINED_INVOICES = "on"
 NEW_TRACKER_ALERTS = "off"
+# Marketing email sequence — see the [vars] note. "off" until the dry-run list on Test
+# has been checked; then "on" here sends real emails to customers.
+MARKETING_SEQUENCE = "on"
 # Free fallback — see the [vars] note. Live Stripe webhooks land on this worker, so the
 # move usually happens here; the Test worker's sweep would reach the same answer.
 FREE_FALLBACK = "on"
