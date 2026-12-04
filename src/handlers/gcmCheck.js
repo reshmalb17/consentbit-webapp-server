@@ -76,6 +76,13 @@ function withDebugParam(url) {
   }
 }
 
+/** An error whose message is safe to show the customer as the check result. */
+function siteError(userMessage, cause) {
+  const err = new Error(cause?.message || userMessage);
+  err.userMessage = userMessage;
+  return err;
+}
+
 /** Load the page and collect the Debug Mode results (or a minimal fallback). */
 async function runCheck(browserBinding, pageUrl) {
   const browser = await puppeteer.launch(browserBinding);
@@ -85,11 +92,30 @@ async function runCheck(browserBinding, pageUrl) {
     await page.evaluateOnNewDocument(() => {
       Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
     });
-    await page.goto(withDebugParam(pageUrl), { waitUntil: 'load', timeout: 25000 }).catch(async (e) => {
-      // Tracking-heavy pages can miss 'load'; carry on if the DOM is there.
-      const ok = await page.evaluate(() => !!document.body).catch(() => false);
-      if (!ok) throw e;
-    });
+    let response = null;
+    try {
+      response = await page.goto(withDebugParam(pageUrl), { waitUntil: 'load', timeout: 25000 });
+    } catch (e) {
+      // Tracking-heavy pages can miss 'load'; carry on if the page itself is there. A
+      // network error (DNS, refused, TLS) leaves Chrome's own error page, which has a body
+      // too, so check for that first: it must not be scanned as if it were the site.
+      const msg = String(e?.message || '');
+      const errorPage = /net::ERR_/.test(msg) || String(page.url()).startsWith('chrome-error://');
+      const ok = !errorPage && await page.evaluate(() => !!document.body).catch(() => false);
+      if (!ok) {
+        throw siteError('We could not reach your site. Make sure it is published and the domain in your ConsentBit dashboard is correct, then try again.', e);
+      }
+    }
+    const httpStatus = response ? response.status() : 0;
+    if (httpStatus >= 400) {
+      throw siteError(
+        httpStatus === 404 || httpStatus === 410
+          ? `Your homepage returned "not found" (HTTP ${httpStatus}). Make sure the site is published, then try again.`
+          : httpStatus === 401 || httpStatus === 403
+            ? `Your site refused the check (HTTP ${httpStatus}). If it is password-protected or blocks automated visitors, the check cannot load it.`
+            : `Your site returned an error (HTTP ${httpStatus}). Make sure it loads in a browser, then try again.`,
+      );
+    }
 
     // Debug Mode first runs 1.5s after load and re-runs every 1.5s. Wait for its
     // results (up to ~8s) so late Google requests are included.
@@ -202,7 +228,7 @@ export async function handleGcmCheck(request, env) {
       console.warn('[GcmCheck] check failed', { siteId, pageUrl, err: err?.message });
       record = {
         checkedAt, status: 'failed', url: pageUrl, results: [],
-        error: 'We could not load your site to check it. Make sure it is published and reachable, then try again.',
+        error: err?.userMessage || 'We could not load your site to check it. Make sure it is published and reachable, then try again.',
       };
     }
   }
