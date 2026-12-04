@@ -259,6 +259,12 @@ async function _runEnsureSchema(db) {
     await db.prepare(`ALTER TABLE Site ADD COLUMN scriptCheckFailures INTEGER DEFAULT 0`).run();
   } catch (_) {}
 
+  try {
+    // When the "script removed" email went out for this site. Also the claim that
+    // keeps it to one email per site (services/lifecycleEmails.js).
+    await db.prepare(`ALTER TABLE Site ADD COLUMN scriptRemovedEmailAt DATETIME`).run();
+  } catch (_) {}
+
   // Create Script table if it doesn't exist
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS Script (

@@ -83,7 +83,7 @@ CB_FLOW_LOG = "1"
 LAW_FIXES = "1"
 # Page-language banner (services/pageLanguages.js, 2026-11-18): banner follows <html lang>
 # for the languages the owner enabled. TEST WORKER ONLY; "0" in [env.production.vars].
-PAGE_LANGUAGES = "1"
+PAGE_LANGUAGES = "0"
 # Google Consent Mode tools (2026-11-24): /api/gcm-check ("Check now") + the dashboard
 # debug toggle (translations.config.gcmDebug, off by default). TEST WORKER ONLY;
 # "0" in [env.production.vars].

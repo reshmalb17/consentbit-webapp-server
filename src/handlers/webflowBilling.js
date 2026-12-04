@@ -10,6 +10,7 @@
 
 import { getPageviewUsageForSite, getScanUsageForSite, getPlanById } from '../services/db.js';
 import { freeFallbackFieldsForSite } from '../services/freeFallback.js';
+import { notifySubscriptionCancelled } from '../services/lifecycleEmails.js';
 
 const TAG = '[webflow-billing]';
 
@@ -364,6 +365,15 @@ export async function handleWebflowCancelSubscription(request, env) {
       .run();
   } catch (e) {
     console.warn(`${TAG} D1 update failed (non-fatal)`, e?.message);
+  }
+
+  // Cancellation email to the account owner and the site's Admins. Skipped when the
+  // subscription was already set to cancel, so pressing Cancel twice sends one email.
+  if (Number(pick(sub, 'cancelAtPeriodEnd', 'cancelatperiodend')) !== 1) {
+    await notifySubscriptionCancelled(env, db, {
+      siteId: site?.id ?? null,
+      organizationId: site?.organizationId ?? site?.organizationid ?? pick(sub, 'organizationId', 'organizationid'),
+    });
   }
 
   return Response.json({

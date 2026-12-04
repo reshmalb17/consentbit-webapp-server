@@ -629,6 +629,8 @@ Team ConsentBit
     .catch(e => console.error('[Email] sendCancellationEmail failed:', e?.message));
 
   if (ctx?.waitUntil) ctx.waitUntil(send);
+  // Returned so callers without a ctx (services/lifecycleEmails.js) can await the send.
+  return send;
 }
 
 // ---------------------------------------------------------------------------
@@ -1160,4 +1162,562 @@ ConsentBit Team
     .catch((e) => console.error('[Email] sendNewTrackerEmail failed:', e?.message));
   if (ctx?.waitUntil) ctx.waitUntil(send);
   return send;
+}
+
+
+// ── Script removed (services/lifecycleEmails.js) ─────────────────────────────
+// Sent once per site when the daily check after a plan has ended finds the page
+// loading WITHOUT the ConsentBit script.
+//
+// DUMMY CONTENT — replace the subject, the paragraphs and the button label below
+// (HTML block and the plain-text block) before this is deployed.
+export function sendScriptRemovedEmail(env, ctx, { to, name, domain }) {
+  if (skipMuted('sendScriptRemovedEmail', to)) return;
+  const displayName = name || 'there';
+  const displayDomain = domain || 'your website';
+  const dashboardUrl = (env.WEBAPP_PUBLIC_URL || 'https://accounts.consentbit.com').replace(/\/$/, '') + '/dashboard';
+
+  const subject = ` I'm Curious to know, What Changed? ​`;
+
+  const html = layout(
+    `[DUMMY] We could not find the ConsentBit script on ${escHtml(displayDomain)}.`,
+    `
+    <p style="margin:0 0 14px;color:#111827;font-size:15px;line-height:1.6;">Hi ${escHtml(displayName)},</p>
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+      [DUMMY] We checked <strong style="color:#111827;">${escHtml(displayDomain)}</strong> and the ConsentBit script is no longer on the site, so the cookie banner is not shown to your visitors.
+    </p>
+    <p style="margin:0 0 22px;color:#6b7280;font-size:15px;line-height:1.6;">
+      [DUMMY] If this was not intended, add the script back from your dashboard.
+    </p>
+
+    <a href="${escHtml(dashboardUrl)}" style="${BTN}">[DUMMY] Open dashboard</a>
+
+    ${HR}
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:14px;line-height:1.6;">
+      [DUMMY] If you removed it on purpose, you can ignore this email. Reply to this email if you need help.
+    </p>
+    <p style="margin:18px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">Best regards,<br/>Team ConsentBit</p>
+    `
+  );
+
+  const text = `Hi ${displayName},
+
+[DUMMY] We checked ${displayDomain} and the ConsentBit script is no longer on the site, so the cookie banner is not shown to your visitors.
+
+[DUMMY] If this was not intended, add the script back from your dashboard: ${dashboardUrl}
+
+[DUMMY] If you removed it on purpose, you can ignore this email. Reply to this email if you need help.
+
+Best regards,
+Team ConsentBit
+`;
+
+  const send = sendBrevoEmail(env, { to, name, subject, html, text })
+    .catch((e) => console.error('[Email] sendScriptRemovedEmail failed:', e?.message));
+  if (ctx?.waitUntil) ctx.waitUntil(send);
+  return send;
+}
+
+/**
+ * Marketing sequence — Day 1 after signup.
+ *
+ * Only call this for users who have explicitly opted into marketing emails.
+ *
+ * @param {object} env
+ * @param {ExecutionContext|null} ctx
+ * @param {{ to: string, name?: string, unsubscribeUrl?: string }} opts
+ */
+export function sendMarketingDay1Email(
+  env,
+  ctx,
+  { to, name, unsubscribeUrl }
+) {
+  const firstName = escapeHtml(name || 'there');
+  const subject = 'Hello from ConsentBit!';
+
+  const unsubscribeHtml = unsubscribeUrl
+    ? `<p style="margin:20px 0 0;color:#9ca3af;font-size:12px;">
+         <a href="${escapeHtml(unsubscribeUrl)}" style="color:#9ca3af;">Unsubscribe</a>
+       </p>`
+    : '';
+
+  const html = layout(
+    'A personal hello from Zita at ConsentBit.',
+    `
+      <p style="margin:0 0 14px;color:#111827;font-size:15px;">
+        Hey ${firstName}!
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        I am Zita from team ConsentBit, extending support for your website banner.
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        Welcome to the ConsentBit community!
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        If you need any support, I am happy to help. Please respond to this
+        email in case anything comes up!
+      </p>
+
+      <p style="margin:18px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">
+        Best Regards,<br/>
+        Zita,<br/>
+        Team ConsentBit
+      </p>
+      ${unsubscribeHtml}
+    `
+  );
+
+  const text = `Hey ${name || 'there'}!
+
+I am Zita from team ConsentBit, extending support for your website banner.
+
+Welcome to the ConsentBit community!
+
+If you need any support, I am happy to help. Please respond to this email in case anything comes up!
+
+Best Regards,
+Zita,
+Team ConsentBit
+${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
+
+  const send = sendBrevoEmail(env, {
+    to,
+    name,
+    subject,
+    html,
+    text
+  }).catch(error => {
+    console.error('[Email] sendMarketingDay1Email failed:', error?.message);
+    throw error;
+  });
+
+  if (ctx?.waitUntil) ctx.waitUntil(send);
+  return send;
+}
+
+
+/**
+ * Marketing sequence — Day 45 after signup.
+ *
+ * @param {object} env
+ * @param {ExecutionContext|null} ctx
+ * @param {{
+ *   to: string,
+ *   name?: string,
+ *   companyName?: string,
+ *   unsubscribeUrl?: string
+ * }} opts
+ */
+export function sendMarketingDay45Email(
+  env,
+  ctx,
+  { to, name, companyName, unsubscribeUrl }
+) {
+  const greetingName = escapeHtml(
+    companyName || name || 'there'
+  );
+
+  const subject = 'Excited to see your trust in ConsentBit!';
+
+  const unsubscribeHtml = unsubscribeUrl
+    ? `<p style="margin:20px 0 0;color:#9ca3af;font-size:12px;">
+         <a href="${escapeHtml(unsubscribeUrl)}" style="color:#9ca3af;">Unsubscribe</a>
+       </p>`
+    : '';
+
+  const html = layout(
+    'We would love to hear your feedback about ConsentBit.',
+    `
+      <p style="margin:0 0 14px;color:#111827;font-size:15px;">
+        Hey ${greetingName}!
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        I am Zita from team ConsentBit, extending support for your website banner.
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        Is there anything you'd like us to do better? We would be happy to
+        implement your suggestions.
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        On a side note: Do you manage multiple websites that might need
+        ConsentBit? If yes, we have a Partner Program, and I'd be happy to
+        introduce you to it.
+      </p>
+
+      <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.6;">
+        If you need any support, I am happy to help. Please respond to this
+        email in case anything comes up!
+      </p>
+
+      <p style="margin:18px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">
+        Best Regards,<br/>
+        Zita,<br/>
+        Team ConsentBit
+      </p>
+      ${unsubscribeHtml}
+    `
+  );
+
+  const text = `Hey ${companyName || name || 'there'}!
+
+I am Zita from team ConsentBit, extending support for your website banner.
+
+Is there anything you'd like us to do better? We would be happy to implement your suggestions.
+
+On a side note: Do you manage multiple websites that might need ConsentBit? If yes, we have a Partner Program, and I'd be happy to introduce you to it.
+
+If you need any support, I am happy to help. Please respond to this email in case anything comes up!
+
+Best Regards,
+Zita,
+Team ConsentBit
+${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
+
+  const send = sendBrevoEmail(env, {
+    to,
+    name: companyName || name,
+    subject,
+    html,
+    text
+  }).catch(error => {
+    console.error('[Email] sendMarketingDay45Email failed:', error?.message);
+    throw error;
+  });
+
+  if (ctx?.waitUntil) ctx.waitUntil(send);
+  return send;
+}
+
+const CONSENTBIT_TRIAL_URL =
+  'https://www.consentbit.com/?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter&utm_content=post';
+
+/**
+ * Shared sender for Day 60 marketing emails.
+ */
+function sendDay60MarketingEmail(env, ctx, {
+  to,
+  name,
+  companyName,
+  subject,
+  preheader,
+  bodyHtml,
+  bodyText,
+  unsubscribeUrl
+}) {
+  const greetingName = escapeHtml(companyName || name || 'there');
+
+  const unsubscribeHtml = unsubscribeUrl
+    ? `<p style="margin:20px 0 0;color:#9ca3af;font-size:12px;">
+         <a href="${escapeHtml(unsubscribeUrl)}" style="color:#9ca3af;">
+           Unsubscribe
+         </a>
+       </p>`
+    : '';
+
+  const html = layout(
+    preheader,
+    `
+      <p style="margin:0 0 18px;color:#111827;font-size:15px;">
+        Hi ${greetingName},
+      </p>
+
+      ${bodyHtml}
+
+      <p style="margin:22px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">
+        Best Regards,<br/>
+        Zita,<br/>
+        Team ConsentBit
+      </p>
+
+      ${unsubscribeHtml}
+    `
+  );
+
+  const text = `Hi ${companyName || name || 'there'},
+
+${bodyText}
+
+Best Regards,
+Zita,
+Team ConsentBit
+${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
+
+  const send = sendBrevoEmail(env, {
+    to,
+    name: companyName || name,
+    subject,
+    html,
+    text
+  }).catch(error => {
+    console.error('[Email] Day 60 marketing email failed:', error?.message);
+    throw error;
+  });
+
+  if (ctx?.waitUntil) ctx.waitUntil(send);
+  return send;
+}
+
+
+/**
+ * Sequence 2: Free Plan user — Day 60
+ */
+export function sendFreeUserDay60Email(env, ctx, {
+  to,
+  name,
+  companyName,
+  unsubscribeUrl
+}) {
+  const subject = 'Loving ConsentBit? Allow us to Do Better!';
+
+  const bodyHtml = `
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      I am Zita from team ConsentBit, extending support for your website banner.
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Have you been experiencing amazing traffic on your website?
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      If yes, our Basic Plan allows <strong>100,000 page views</strong>
+      along with <strong>750 scans</strong>, at just <strong>$8 per month!</strong>
+    </p>
+
+    <p style="margin:24px 0;">
+      <a href="${CONSENTBIT_TRIAL_URL}"
+         style="${BTN}">
+        Start your 14-day free trial today
+      </a>
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Want a special price? Reach out to us!
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      If you need any support, I am happy to help. Please respond to this
+      email in case anything comes up!
+    </p>
+  `;
+
+  const bodyText = `I am Zita from team ConsentBit, extending support for your website banner.
+
+Have you been experiencing amazing traffic on your website?
+
+If yes, our Basic Plan allows 100,000 page views along with 750 scans, at just $8 per month!
+
+Start your 14-day free trial today:
+${CONSENTBIT_TRIAL_URL}
+
+Want a special price? Reach out to us!
+
+If you need any support, I am happy to help. Please respond to this email in case anything comes up!`;
+
+  return sendDay60MarketingEmail(env, ctx, {
+    to,
+    name,
+    companyName,
+    subject,
+    preheader: 'Explore the ConsentBit Basic Plan as your website grows.',
+    bodyHtml,
+    bodyText,
+    unsubscribeUrl
+  });
+}
+
+
+/**
+ * Sequence 3: Basic Plan user — Day 60
+ */
+export function sendBasicUserDay60Email(env, ctx, {
+  to,
+  name,
+  companyName,
+  unsubscribeUrl
+}) {
+  const subject = 'Ready for a little more with ConsentBit?';
+
+  const bodyHtml = `
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      You've got the essentials of cookie consent covered with ConsentBit Basic.
+      But as your website grows, your consent management needs can grow with it.
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      That's where <strong>ConsentBit Essential</strong> comes in.
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      With Essential, you can unlock more flexibility and capabilities to
+      manage website consent, streamline your privacy setup, and stay better
+      equipped as your website evolves.
+    </p>
+
+    <p style="margin:0 0 12px;color:#111827;font-size:15px;font-weight:600;">
+      Why consider upgrading?
+    </p>
+
+    <ul style="margin:0 0 22px;padding-left:20px;color:#6b7280;font-size:15px;line-height:1.8;">
+      <li>More room to grow with your website</li>
+      <li>Access to additional consent management capabilities</li>
+      <li>Greater flexibility as your requirements evolve</li>
+      <li>Continued support from the ConsentBit team</li>
+    </ul>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Whether you're managing a growing website or simply looking for more
+      control over your consent experience, Essential is a great next step.
+    </p>
+
+    <p style="margin:0 0 12px;color:#111827;font-size:15px;font-weight:600;">
+      Ready to explore the upgrade?
+    </p>
+
+    <p style="margin:20px 0 24px;">
+      <a href="${CONSENTBIT_TRIAL_URL}" style="${BTN}">
+        Start your 14-day free trial today
+      </a>
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Need help deciding? Just reply to this email. I'd be happy to help
+      you find the right plan.
+    </p>
+  `;
+
+  const bodyText = `You've got the essentials of cookie consent covered with ConsentBit Basic. But as your website grows, your consent management needs can grow with it.
+
+That's where ConsentBit Essential comes in.
+
+With Essential, you can unlock more flexibility and capabilities to manage website consent, streamline your privacy setup, and stay better equipped as your website evolves.
+
+Why consider upgrading?
+- More room to grow with your website
+- Access to additional consent management capabilities
+- Greater flexibility as your requirements evolve
+- Continued support from the ConsentBit team
+
+Whether you're managing a growing website or simply looking for more control over your consent experience, Essential is a great next step.
+
+Ready to explore the upgrade?
+${CONSENTBIT_TRIAL_URL}
+
+Need help deciding? Just reply to this email. I'd be happy to help you find the right plan.`;
+
+  return sendDay60MarketingEmail(env, ctx, {
+    to,
+    name,
+    companyName,
+    subject,
+    preheader: 'Discover what ConsentBit Essential can offer your growing website.',
+    bodyHtml,
+    bodyText,
+    unsubscribeUrl
+  });
+}
+
+
+/**
+ * Sequence 4: Essential Plan user — Day 60
+ */
+export function sendEssentialUserDay60Email(env, ctx, {
+  to,
+  name,
+  companyName,
+  unsubscribeUrl
+}) {
+  const subject = 'Outgrowing Essential? Meet Growth.';
+
+  const bodyHtml = `
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      You've already taken a smarter approach to website consent with
+      ConsentBit Essential. Now, as your website and requirements evolve,
+      it's time to unlock even more.
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Introducing your next step: <strong>ConsentBit Growth.</strong>
+    </p>
+
+    <p style="margin:20px 0 24px;">
+      <a href="${CONSENTBIT_TRIAL_URL}" style="${BTN}">
+        Start your 14-day free trial today
+      </a>
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Designed for growing businesses and websites that need more flexibility,
+      scalability, and control over their consent management.
+    </p>
+
+    <p style="margin:0 0 12px;color:#111827;font-size:15px;font-weight:600;">
+      Here's what makes Growth worth exploring:
+    </p>
+
+    <ul style="margin:0 0 22px;padding-left:20px;color:#6b7280;font-size:15px;line-height:1.8;">
+      <li>More capacity to support your growing website needs</li>
+      <li>Advanced consent management capabilities</li>
+      <li>Greater flexibility as your digital presence expands</li>
+      <li>A scalable solution that grows alongside your business</li>
+    </ul>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Why settle for managing today's requirements when you can be ready
+      for tomorrow's growth?
+    </p>
+
+    <p style="margin:0 0 18px;color:#111827;font-size:15px;font-weight:600;">
+      Ready to take the next step?
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Have questions about whether Growth is right for you? Simply reply
+      to this email. Our team would be happy to walk you through the possibilities.
+    </p>
+
+    <p style="margin:0 0 18px;color:#6b7280;font-size:15px;line-height:1.7;">
+      Here's to growing smarter.
+    </p>
+  `;
+
+  const bodyText = `You've already taken a smarter approach to website consent with ConsentBit Essential. Now, as your website and requirements evolve, it's time to unlock even more.
+
+Introducing your next step: ConsentBit Growth.
+
+Start your 14-day free trial today:
+${CONSENTBIT_TRIAL_URL}
+
+Designed for growing businesses and websites that need more flexibility, scalability, and control over their consent management.
+
+Here's what makes Growth worth exploring:
+- More capacity to support your growing website needs
+- Advanced consent management capabilities
+- Greater flexibility as your digital presence expands
+- A scalable solution that grows alongside your business
+
+Why settle for managing today's requirements when you can be ready for tomorrow's growth?
+
+Ready to take the next step?
+
+Have questions about whether Growth is right for you? Simply reply to this email. Our team would be happy to walk you through the possibilities.
+
+Here's to growing smarter.`;
+
+  return sendDay60MarketingEmail(env, ctx, {
+    to,
+    name,
+    companyName,
+    subject,
+    preheader: 'Discover the next step for your growing website with ConsentBit Growth.',
+    bodyHtml,
+    bodyText,
+    unsubscribeUrl
+  });
 }

@@ -23,6 +23,7 @@
 import { ensureSchema } from './db.js';
 import { checkScriptForSite } from './scriptPresence.js';
 import { moveSiteToFreeIfAllowed } from './freeFallback.js';
+import { notifyScriptRemoved } from './lifecycleEmails.js';
 
 /**
  * How far back a lapse may be for the sweep to apply the Free-fallback rule to it.
@@ -213,7 +214,7 @@ async function applyResult(db, site, result) {
  * Check the next batch of lapsed sites.
  * @returns {Promise<number>} how many were checked
  */
-export async function runDueScriptChecks(db, limit = BATCH_SIZE) {
+export async function runDueScriptChecks(db, limit = BATCH_SIZE, env = null) {
   const sites = await findSitesDueForCheck(db, limit);
   if (!sites.length) return 0;
 
@@ -221,7 +222,13 @@ export async function runDueScriptChecks(db, limit = BATCH_SIZE) {
     sites.map(async (site) => {
       try {
         const result = await checkScriptForSite(site);
-        await applyResult(db, site, result);
+        const status = await applyResult(db, site, result);
+        // Email the customer only on a direct answer: the page loaded and the script
+        // was not in it. A site called removed after repeated unreachable checks may
+        // simply be blocking our fetcher, so that case sends nothing.
+        if (env && status === 'removed' && result.ok && !result.found) {
+          await notifyScriptRemoved(env, db, site);
+        }
       } catch (err) {
         console.error('[endSweep] check failed', site.domain || site.id, err?.message || err);
       }
@@ -241,7 +248,7 @@ export async function processSubscriptionEndSweep(env) {
   try {
     await ensureOnce(db);
     await stampEndedSubscriptions(db, env);
-    await runDueScriptChecks(db);
+    await runDueScriptChecks(db, BATCH_SIZE, env);
   } catch (err) {
     console.error('[endSweep] sweep failed', err?.message || err);
   }

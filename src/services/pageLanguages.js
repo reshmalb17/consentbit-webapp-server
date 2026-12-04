@@ -57,6 +57,10 @@ export const PAGE_LANGUAGE_EDITABLE = {
   preferencesDescription: 300,
   ccpaDescription: 600,
   doNotSell: 60,
+  // Opt-out (CCPA) preference banner, 2026-12-03 (PageLanguagesCard.tsx EXTRA_FIELD_MAX).
+  optOutPreference: 40,
+  ccpaOptOutPreferenceIntro: 700,
+  cancel: 40,
 };
 
 /** Parse + clean translations.config.pageLanguages. Never throws; bad input → no languages. */
@@ -179,13 +183,25 @@ export function pageLanguageRuntime(sets, jsonForInlineScript) {
     'var CB_PAGE_LANGS=' + jsonForInlineScript(sets) + ';' +
     '(function(){try{' +
       'var A=' + JSON.stringify(PAGE_LANGUAGE_ALIASES) + ';' +
-      'var raw=String(window.CONSENTBIT_LANGUAGE||document.documentElement.getAttribute("lang")||"").trim().toLowerCase().replace(/_/g,"-");' +
-      'var base=raw.split("-")[0];' +
-      // zh-Hant-TW → zh-hant; exact, then alias, then base, then alias of base.
-      'var two=raw.split("-").slice(0,2).join("-");' +
-      'var s=raw&&(CB_PAGE_LANGS[raw]||CB_PAGE_LANGS[A[raw]]||CB_PAGE_LANGS[A[two]]||CB_PAGE_LANGS[base]||CB_PAGE_LANGS[A[base]]);' +
-      'var L=String((TRANSLATIONS.en&&TRANSLATIONS.en.languageSelected)||"en");' +
-      'if(s){var k=String(s.languageSelected||base).split("-")[0];TRANSLATIONS[k]=s;x=k;C=!1;L=s.pageLang||s.languageSelected||k;}' +
+      // The pick runs now and again at DOMContentLoaded (2026-12-02): Webflow prints
+      // page-level head code AFTER site-level head code, so a per-page
+      // window.CONSENTBIT_LANGUAGE is set after this script has run. The banner is only
+      // built at DOMContentLoaded and reads x/C lazily, so the second pick is in time.
+      'var X0=x,C0=C,L0=String((TRANSLATIONS.en&&TRANSLATIONS.en.languageSelected)||"en");' +
+      'var L=L0,last=null;' +
+      'var pick=function(){' +
+        'var raw=String(window.CONSENTBIT_LANGUAGE||document.documentElement.getAttribute("lang")||"").trim().toLowerCase().replace(/_/g,"-");' +
+        'if(raw===last)return;last=raw;' +
+        'var base=raw.split("-")[0];' +
+        // zh-Hant-TW → zh-hant; exact, then alias, then base, then alias of base.
+        'var two=raw.split("-").slice(0,2).join("-");' +
+        'var s=raw&&(CB_PAGE_LANGS[raw]||CB_PAGE_LANGS[A[raw]]||CB_PAGE_LANGS[A[two]]||CB_PAGE_LANGS[base]||CB_PAGE_LANGS[A[base]]);' +
+        'x=X0;C=C0;L=L0;' +
+        'if(s){var k=String(s.languageSelected||base).split("-")[0];TRANSLATIONS[k]=s;x=k;C=!1;L=s.pageLang||s.languageSelected||k;}' +
+      '};' +
+      'pick();' +
+      // On document, so it fires before the runtime's own window listener builds the banner.
+      'if("loading"===document.readyState)document.addEventListener("DOMContentLoaded",function(){try{pick();tag()}catch(e){}});' +
       // Mark the banner with the language it is in, so screen readers read it right
       // and CJK pages get the right glyphs. The banner is built after this runs.
       'var ids=["cb-initial-banner","cb-preferences-banner"];' +

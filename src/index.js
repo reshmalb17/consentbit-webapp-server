@@ -66,6 +66,10 @@ import { handleAdminBackfillClickup } from './handlers/adminBackfillClickup.js';
 import { handleAdminReconcileStripe, runDailyStripeReconcile } from './handlers/adminReconcileStripe.js';
 import { handleAdminMicheleClickup } from './handlers/adminMicheleClickup.js';
 import { handleAdminTestScanReport } from './handlers/adminTestScanReport.js';
+import { processLifecycleMarketingEmails } from "./services/lifecycleEmails.js";
+
+
+
 // The Admin Dashboard API (/api/admin/dashboard/*) used to live here. It now has
 // its own worker — see ../Admin-Dashboard-Server — which binds the same
 // CONSENT_WEBAPP and COOKIE_SCANNER_DB databases. Nothing about the data moved.
@@ -119,6 +123,7 @@ import { handleWebflowBilling, handleWebflowCancelSubscription, handleWebflowSwi
 import { handleWebflowBillings, handleWebflowCancelSubscriptions, handleWebflowSwitchIntervals, handleWebflowResumeSubscription } from './handlers/webflowBillingWf.js';
 import { createAdminNotification } from './services/adminNotifications.js';
 import { processSubscriptionEndSweep } from './services/subscriptionEndSweep.js';
+import { handlePluginOffer } from './handlers/pluginOffer.js';
 import { requireConsentSession, requireConsentCsvAccess, requireConsentPdfAccess, requireSiteSession } from './middleware/consentAccess.js';
 import { getRetentionNotice, runRetentionReminders } from './services/retentionReminders.js';
 import { runCombinedInvoices } from './services/combinedInvoice.js';
@@ -236,6 +241,7 @@ const PUBLIC_PATHS = new Set([
   // The authorize step reuses /api/auth/transfer-ownership/authorize (token-only).
   '/api/framer/transfer-ownership/request',
   '/api/framer/session', // plugin sign-in check; authenticates itself with the plugin token (services/framerAccess.js)
+  '/api/plugin-offer', // offer bar for the Webflow app + Framer plugin; no site or account data (handlers/pluginOffer.js)
   '/api/framer/published', // plugin "banner went live" signal; same plugin-token check (handlers/framerPublished.js)
   // Webflow OAuth (browser redirects) — must skip body-encoding so the 302
   // Location survives, allow any origin, and skip CSRF (GET).
@@ -609,6 +615,10 @@ async function dispatchApiRoute(pathname, request, env, ctx) {
     // — Framer plugin: banner script landed → "you're live" email (once) + PostHog events
     case '/api/framer/published':
       response = await handleFramerPublished(request, env, ctx); break;
+
+    // — Offer bar shown in the Webflow app and the Framer plugin (set in the admin dashboard)
+    case '/api/plugin-offer':
+      response = await handlePluginOffer(request, env); break;
 
     case '/api/framer/transfer-ownership/request':
       response = await handleFramerTransferOwnershipRequest(request, env, ctx); break;

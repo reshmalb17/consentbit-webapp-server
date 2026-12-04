@@ -281,7 +281,10 @@ async function _handleCDNScript(request, env, url) {
     }
   } catch (_) { /* invalid JSON → worldwide */ }
   const _brServed = String(effectiveBannerType || '').toLowerCase();
+  // Growth plan only since 2026-12-03 (same rule as cdnM.js "Banner region" and the editor
+  // card): off Growth the saved region is ignored and the banner is shown worldwide.
   const bannerRegionActive = (bannerRegionCfg.gdpr !== 'worldwide' || bannerRegionCfg.ccpa !== 'worldwide') &&
+    String(effectivePlanId || 'free').toLowerCase() === 'growth' &&
     !siteWantsIab &&
     !!country && country !== 'XX' && country !== 'T1' &&
     (_brServed === 'gdpr' || _brServed === 'ccpa');

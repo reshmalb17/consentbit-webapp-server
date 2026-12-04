@@ -513,9 +513,14 @@ async function _handleCDNScript(request, env, url) {
   }
 
   // ---------------------------------------------------------------------------
-  // Banner region (all plans; added 2026-11-24 for Google CMP audit i.7, per banner type
-  // since 2026-11-25, modelled on CookieYes "Geo-target banner")
+  // Banner region (Growth plan only since 2026-12-03, was all plans; added 2026-11-24 for
+  // Google CMP audit i.7, per banner type since 2026-11-25, modelled on CookieYes
+  // "Geo-target banner")
   // ---------------------------------------------------------------------------
+  // Plan: the editor card (BannerRegionCard.tsx) is Growth only, so a saved region is
+  // applied only while the site is on Growth. Off Growth (downgrade, ended subscription,
+  // failed plan lookup = 'free') the saved value is ignored and the banner is shown
+  // worldwide again; it is kept in the database and applies again on return to Growth.
   // The banner TYPE (GDPR / CCPA / GDPR + CCPA) is unchanged and routed as above. The
   // banner REGION decides where that banner is shown. translations.config.bannerRegion,
   // set in the webapp banner editor (General tab, BannerRegionCard.tsx):
@@ -542,6 +547,7 @@ async function _handleCDNScript(request, env, url) {
     'GB', 'CH',                               // UK, Switzerland
     'GF', 'GP', 'MQ', 'RE', 'YT', 'MF', 'AX', // EU outermost regions / Åland
   ]);
+  const BANNER_REGION_PLANS = ['growth'];
   const bannerRegionCfg = { gdpr: 'worldwide', gdprCountries: [], ccpa: 'worldwide', ccpaCountries: [] };
   try {
     const _brTr = customization && customization.translations
@@ -567,6 +573,7 @@ async function _handleCDNScript(request, env, url) {
   // storedBannerType, not siteWantsIab: an IAB site on a plan without IAB is served the
   // GDPR banner, but the region card is hidden for IAB sites, so leave those alone too.
   const bannerRegionActive = (bannerRegionCfg.gdpr !== 'worldwide' || bannerRegionCfg.ccpa !== 'worldwide') &&
+    BANNER_REGION_PLANS.includes(String(effectivePlanId || 'free').toLowerCase()) &&
     String(storedBannerType || '').toLowerCase() !== 'iab' &&
     !!country && country !== 'XX' && country !== 'T1' &&
     (_brServed === 'gdpr' || _brServed === 'ccpa');

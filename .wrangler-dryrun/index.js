@@ -66541,6 +66541,8 @@ async function runNewTrackerAlerts(env2, ctx, { now = /* @__PURE__ */ new Date()
   }
   return out;
 }
+
+
 __name(runNewTrackerAlerts, "runNewTrackerAlerts");
 async function handleScan(db, env2, ctx, scan, mode, now) {
   const claim3 = await db.prepare(`UPDATE ScanHistory SET alertedAt = ?1 WHERE id = ?2 AND alertedAt IS NULL`).bind(now.toISOString(), scan.id).run();
@@ -67610,7 +67612,13 @@ var index_default = {
         // NEW_TRACKER_ALERTS is set ('dry-run' logs, 'on' emails); one worker only.
         runNewTrackerAlerts(env2, ctx, {
           now: new Date(event?.scheduledTime || Date.now())
-        }).catch((err) => console.warn("[NewTrackerAlerts] failed:", err?.message))
+        }).catch((err) => console.warn("[NewTrackerAlerts] failed:", err?.message)),
+        
+        processLifecycleMarketingEmails(env2, ctx, {
+  now: new Date(event?.scheduledTime || Date.now())
+}).catch((err) =>
+  console.warn("[LifecycleMarketing] sweep failed:", err?.message)
+)
       ])
     );
   },
