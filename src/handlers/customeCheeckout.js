@@ -45,7 +45,11 @@ import { flowLog } from '../utils/flowLog.js';
 import {
   isRestrictedCode,
   isCodeAllowedForEmail,
+  isPromoAllowedForEmail,
+  eoyCodeDeniedReason,
+  isEmailBoundPromo,
   PROMO_NOT_ALLOWED_MESSAGE,
+  promoNotAllowedMessage,
 } from '../services/promoRestrictions.js';
 import { injectScriptIntoWebflowHead } from './webflowFreeRegister.js';
 import { sendPaidPlanEmail } from '../services/email.js';
@@ -845,9 +849,10 @@ export async function handleCustomCheckout(request, env, ctx) {
       if (verify.error || !verify.active) {
         return Response.json({ success: false, error: 'Promotion code is no longer valid' }, { status: 400 });
       }
-      if (!isCodeAllowedForEmail(verify.code, email)) {
+      const eoyBlock = await eoyCodeDeniedReason(db, verify.code, email, interval);
+      if (eoyBlock || !isPromoAllowedForEmail(verify, email, interval)) {
         console.warn('[CustomCheckout] promo restricted to another account', { code: verify.code, email });
-        return Response.json({ success: false, error: PROMO_NOT_ALLOWED_MESSAGE }, { status: 400 });
+        return Response.json({ success: false, error: eoyBlock || promoNotAllowedMessage(verify, email, interval) }, { status: 400 });
       }
       subParams.set('discounts[0][promotion_code]', promotionCodeId);
       subParams.set('metadata[promotionCode]', verify.code || '');
@@ -1026,6 +1031,10 @@ export async function handleValidateCoupon(request, env) {
     return Response.json({ valid: false, error: 'code required' }, { status: 400 });
   }
 
+  // Billing interval the customer is looking at (optional; older clients omit it).
+  const rawInterval = (url.searchParams.get('interval') || '').trim().toLowerCase();
+  const reqInterval = rawInterval === 'yearly' || rawInterval === 'monthly' ? rawInterval : null;
+
   let promo = null;
   try {
     // Promotion codes don't support /search — use the list endpoint with `code` filter.
@@ -1056,11 +1065,48 @@ export async function handleValidateCoupon(request, env) {
 
   // Per-customer promo restrictions (see services/promoRestrictions.js).
   // Only costs a DB lookup for codes that are actually restricted.
-  if (isRestrictedCode(promo.code)) {
+  if (isRestrictedCode(promo.code) || isEmailBoundPromo(promo)) {
     const callerEmail = await resolveCallerEmail(request, env);
-    if (!isCodeAllowedForEmail(promo.code, callerEmail)) {
-      console.warn('[ValidateCoupon] restricted code denied', { code: promo.code, callerEmail });
-      return Response.json({ valid: false, error: PROMO_NOT_ALLOWED_MESSAGE }, { status: 200 });
+    // Email-bound codes: this is only a preview. With no signed-in caller the real check
+    // happens at checkout (handleCustomCheckout), so don't block the preview here.
+    const previewOnly = isEmailBoundPromo(promo) && !isRestrictedCode(promo.code) && !callerEmail;
+    if (!previewOnly && !isPromoAllowedForEmail(promo, callerEmail, reqInterval)) {
+      console.warn('[ValidateCoupon] restricted code denied', { code: promo.code, callerEmail, reqInterval });
+      return Response.json({ valid: false, error: promoNotAllowedMessage(promo, callerEmail, reqInterval) }, { status: 200 });
+    }
+  }
+
+  // Issued personal codes (Eoy26Code table): only the email they were issued to may use them,
+  // whatever the Stripe metadata says. A signed-in caller is judged here; a guest is judged at payment.
+  {
+    const eoyCaller = await resolveCallerEmail(request, env);
+    if (eoyCaller) {
+      const eoyBlock = await eoyCodeDeniedReason(env.CONSENT_WEBAPP, promo.code, eoyCaller, reqInterval);
+      if (eoyBlock) return Response.json({ valid: false, error: eoyBlock }, { status: 200 });
+    }
+  }
+
+  // Billing type of a personal code: Stripe metadata first, else the Eoy26Code row it was issued from
+  // (codes minted without metadata.billing would otherwise look valid on either interval).
+  let d1CodeBilling = '';
+  try {
+    if (env.CONSENT_WEBAPP && /^EOY-/i.test(String(promo?.code || ''))) {
+      const row = await env.CONSENT_WEBAPP.prepare('SELECT plan FROM Eoy26Code WHERE code = ? COLLATE NOCASE LIMIT 1').bind(String(promo.code).trim()).first();
+      const pl = String(row?.plan || '').trim().toLowerCase();
+      if (pl === 'monthly' || pl === 'yearly') d1CodeBilling = pl;
+    }
+  } catch (e) { console.warn('[ValidateCoupon] Eoy26Code billing lookup failed', e?.message); }
+
+  // Billing-interval lock (monthly code on a yearly plan and vice-versa). Applies even to a
+  // preview with no known caller: the interval needs no identity to be judged.
+  {
+    const lockedTo = String(promo?.metadata?.billing || promo?.metadata?.plan_type || d1CodeBilling || '').trim().toLowerCase();
+    if (lockedTo && reqInterval && lockedTo !== reqInterval) {
+      const word = lockedTo === 'yearly' ? 'Yearly' : lockedTo === 'monthly' ? 'Monthly' : lockedTo;
+      return Response.json({
+        valid: false,
+        error: `This code is for ${word.toLowerCase()} plans only.`,
+      }, { status: 200 });
     }
   }
 
@@ -1076,5 +1122,10 @@ export async function handleValidateCoupon(request, env) {
     currency: c.currency || 'usd',
     duration: c.duration,                // 'once' | 'repeating' | 'forever'
     durationInMonths: c.duration_in_months ?? null,
+    // Personal campaign codes only work on one billing type ('monthly' | 'yearly'); null = either.
+    billing: (() => {
+      const b = String(promo?.metadata?.billing || promo?.metadata?.plan_type || d1CodeBilling || '').trim().toLowerCase();
+      return b === 'monthly' || b === 'yearly' ? b : null;
+    })(),
   });
 }

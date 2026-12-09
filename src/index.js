@@ -123,6 +123,8 @@ import { handleWebflowBillings, handleWebflowCancelSubscriptions, handleWebflowS
 import { createAdminNotification } from './services/adminNotifications.js';
 import { processSubscriptionEndSweep } from './services/subscriptionEndSweep.js';
 import { handlePluginOffer } from './handlers/pluginOffer.js';
+import { handleEoy26Code } from './handlers/eoy26Code.js';
+import { handleEoy26Offer } from './handlers/eoy26Offer.js';
 import { requireConsentSession, requireConsentCsvAccess, requireConsentPdfAccess, requireSiteSession } from './middleware/consentAccess.js';
 import { getRetentionNotice, runRetentionReminders } from './services/retentionReminders.js';
 import { runCombinedInvoices } from './services/combinedInvoice.js';
@@ -244,6 +246,7 @@ const PUBLIC_PATHS = new Set([
   '/api/framer/transfer-ownership/request',
   '/api/framer/session', // plugin sign-in check; authenticates itself with the plugin token (services/framerAccess.js)
   '/api/plugin-offer', // offer bar for the Webflow app + Framer plugin; no site or account data (handlers/pluginOffer.js)
+  '/api/eoy26-code', // end-of-year sale code minting; server-to-server from Make, authenticates itself with X-Eoy26-Key (handlers/eoy26Code.js)
   '/api/framer/published', // plugin "banner went live" signal; same plugin-token check (handlers/framerPublished.js)
   // Webflow OAuth (browser redirects) — must skip body-encoding so the 302
   // Location survives, allow any origin, and skip CSRF (GET).
@@ -622,6 +625,10 @@ async function dispatchApiRoute(pathname, request, env, ctx) {
     case '/api/plugin-offer':
       response = await handlePluginOffer(request, env); break;
 
+    // — End-of-year sale: mint one email-bound Stripe promo code per signup (called by Make)
+    case '/api/eoy26-code':
+      response = await handleEoy26Code(request, env); break;
+
     case '/api/framer/transfer-ownership/request':
       response = await handleFramerTransferOwnershipRequest(request, env, ctx); break;
 
@@ -706,6 +713,9 @@ async function dispatchApiRoute(pathname, request, env, ctx) {
       response = await handleCustomCheckout(request, env, ctx); break;
     case '/api/validate-coupon':
       response = await handleValidateCoupon(request, env); break;
+    // — Year-End Sale: the checkout's personal EOY code for (email, interval); same shape as validate-coupon
+    case '/api/eoy26-offer':
+      response = await handleEoy26Offer(request, env); break;
 
     // — Plugin sync (publish from platform plugin)
     case '/api/sync-plugin':

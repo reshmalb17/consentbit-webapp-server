@@ -91,7 +91,7 @@ async function prepareChange(request, env) {
   const interval = body.interval === 'yearly' ? 'yearly' : 'monthly';
   const promotionCodeId = body.promotionCodeId && String(body.promotionCodeId).trim()
     ? String(body.promotionCodeId).trim()
-    : defaultPromotionCodeForPlan(planId, undefined, env); // Black Friday offer when no code is sent
+    : defaultPromotionCodeForPlan(planId, undefined, env, interval); // default offer when no code is sent
   // Option 3: a new card tokenized on the client (Stripe PaymentMethod id). When present,
   // the prorated amount is charged to THIS card and it becomes the subscription default.
   const paymentMethodId = body.paymentMethodId && String(body.paymentMethodId).trim()
@@ -125,7 +125,7 @@ async function prepareChange(request, env) {
   // change is for the owner's account, so it's checked against the owner's email.
   if (promotionCodeId) {
     const promoOk = await isPromotionCodeAllowedForEmail(
-      env.STRIPE_SECRET_KEY, promotionCodeId, adminActor?.ownerEmail || user.email,
+      env.STRIPE_SECRET_KEY, promotionCodeId, adminActor?.ownerEmail || user.email, interval, env.CONSENT_WEBAPP,
     );
     if (!promoOk.allowed) return { error: fail(promoOk.reason, 400) };
   }

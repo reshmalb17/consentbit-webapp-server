@@ -401,7 +401,7 @@ async function prepareChange(request, env) {
   const interval = body.interval === 'yearly' ? 'yearly' : 'monthly';
   const promotionCodeId = body.promotionCodeId && String(body.promotionCodeId).trim()
     ? String(body.promotionCodeId).trim()
-    : defaultPromotionCodeForPlan(planId, undefined, env); // Black Friday offer when no code is sent
+    : defaultPromotionCodeForPlan(planId, undefined, env, interval); // default offer when no code is sent
   const paymentMethodId = body.paymentMethodId && String(body.paymentMethodId).trim()
     ? String(body.paymentMethodId).trim()
     : null;
@@ -416,7 +416,7 @@ async function prepareChange(request, env) {
   // Per-customer promo restrictions (see services/promoRestrictions.js).
   if (promotionCodeId) {
     const promoOk = await isPromotionCodeAllowedForEmail(
-      env.STRIPE_SECRET_KEY, promotionCodeId, auth.email,
+      env.STRIPE_SECRET_KEY, promotionCodeId, auth.email, interval, env.CONSENT_WEBAPP,
     );
     if (!promoOk.allowed) return { error: fail(promoOk.reason, 400) };
   }

@@ -7,7 +7,10 @@ import { ensureSchema, getSessionById, getUserById } from '../services/db.js';
 import {
   isRestrictedCode,
   isCodeAllowedForEmail,
-  PROMO_NOT_ALLOWED_MESSAGE,
+  isPromoAllowedForEmail,
+  isEmailBoundPromo,
+  eoyCodeDeniedReason,
+  promoNotAllowedMessage,
 } from '../services/promoRestrictions.js';
 
 /** Logged-in account email, with an ?email/body email hint for embedded apps. See validate-coupon. */
@@ -80,11 +83,28 @@ export async function handleValidatePromo(request, env) {
 
   // Per-customer promo restrictions (see services/promoRestrictions.js).
   const promoCodeString = stripePromo.promotionCode?.code || code;
-  if (isRestrictedCode(promoCodeString)) {
+  if (isRestrictedCode(promoCodeString) || isEmailBoundPromo(stripePromo.promotionCode)) {
     const callerEmail = await resolveCallerEmail(request, env, body);
-    if (!isCodeAllowedForEmail(promoCodeString, callerEmail)) {
+    // Email-bound codes: preview only — with no caller email the real check runs at checkout.
+    const previewOnly = isEmailBoundPromo(stripePromo.promotionCode) && !isRestrictedCode(promoCodeString) && !callerEmail;
+    if (!previewOnly && !isPromoAllowedForEmail(stripePromo.promotionCode, callerEmail, interval)) {
       console.warn('[ValidatePromo] restricted code denied', { code: promoCodeString, callerEmail });
-      return Response.json({ success: true, valid: false, message: PROMO_NOT_ALLOWED_MESSAGE });
+      return Response.json({ success: true, valid: false, message: promoNotAllowedMessage(stripePromo.promotionCode, callerEmail, interval) });
+    }
+    if (previewOnly) {
+      const lockedTo = String(stripePromo.promotionCode?.metadata?.billing || stripePromo.promotionCode?.metadata?.plan_type || '').trim().toLowerCase();
+      if (lockedTo && lockedTo !== interval) {
+        return Response.json({ success: true, valid: false, message: `This promo code only works on ${lockedTo} plans.` });
+      }
+    }
+  }
+
+  // Issued personal codes (Eoy26Code table) are tied to the email they were issued to.
+  {
+    const eoyCaller = await resolveCallerEmail(request, env, body);
+    if (eoyCaller) {
+      const eoyBlock = await eoyCodeDeniedReason(db, promoCodeString, eoyCaller, interval);
+      if (eoyBlock) return Response.json({ success: true, valid: false, message: eoyBlock });
     }
   }
 

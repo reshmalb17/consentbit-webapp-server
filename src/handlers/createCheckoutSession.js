@@ -11,8 +11,11 @@ import { resolveBillingActor } from '../services/team.js';
 import { safeReturnUrl } from '../utils/returnUrl.js';
 import {
   isCodeAllowedForEmail,
+  isPromoAllowedForEmail,
+  eoyCodeDeniedReason,
   isCouponIdAllowedForEmail,
   PROMO_NOT_ALLOWED_MESSAGE,
+  promoNotAllowedMessage,
 } from '../services/promoRestrictions.js';
 import { defaultPromotionCodeForPlan } from '../services/blackFridayOffer.js';
 
@@ -173,7 +176,7 @@ export async function handleCreateCheckoutSession(request, env) {
   // plan table). Verified against Stripe below like any other code; unlike a code the
   // customer sent, a rejected default is dropped instead of failing the checkout.
   const defaultPromotionCodeId = !sentPromotionCodeId && !stripeCouponId && !couponCode && planId
-    ? defaultPromotionCodeForPlan(planId, undefined, env)
+    ? defaultPromotionCodeForPlan(planId, undefined, env, interval)
     : null;
   const promotionCodeId = sentPromotionCodeId || defaultPromotionCodeId;
 
@@ -372,6 +375,7 @@ export async function handleCreateCheckoutSession(request, env) {
 
   // ── Apply promotion code (optional) ──────────────────────────────────────
   // Re-validate server-side — never trust the client's claim.
+  let eoyBlock = null;
   if (promotionCodeId) {
     try {
       const verifyRes = await fetch(
@@ -385,10 +389,10 @@ export async function handleCreateCheckoutSession(request, env) {
           return Response.json({ success: false, error: 'Promotion code is no longer valid' }, { status: 400 });
         }
         console.warn('[CreateCheckout] default offer unavailable — continuing without discount');
-      } else if (!isCodeAllowedForEmail(verify.code, customerEmail)) {
+      } else if ((eoyBlock = await eoyCodeDeniedReason(db, verify.code, customerEmail, interval)) || !isPromoAllowedForEmail(verify, customerEmail, interval)) {
         console.warn('[CreateCheckout] promo restricted to another account', { code: verify.code, email });
         if (sentPromotionCodeId) {
-          return Response.json({ success: false, error: PROMO_NOT_ALLOWED_MESSAGE }, { status: 400 });
+          return Response.json({ success: false, error: eoyBlock || promoNotAllowedMessage(verify, customerEmail, interval) }, { status: 400 });
         }
         console.warn('[CreateCheckout] default offer restricted — continuing without discount');
       } else {
@@ -420,9 +424,9 @@ export async function handleCreateCheckoutSession(request, env) {
       if (!promo || !promo.active) {
         return Response.json({ success: false, error: 'Invalid or expired coupon code' }, { status: 400 });
       }
-      if (!isCodeAllowedForEmail(promo.code || couponCode, customerEmail)) {
+      if ((eoyBlock = await eoyCodeDeniedReason(db, promo.code, customerEmail, interval)) || !isPromoAllowedForEmail(promo, customerEmail, interval)) {
         console.warn('[CreateCheckout] coupon restricted to another account', { code: promo.code || couponCode, email });
-        return Response.json({ success: false, error: PROMO_NOT_ALLOWED_MESSAGE }, { status: 400 });
+        return Response.json({ success: false, error: eoyBlock || promoNotAllowedMessage(promo, customerEmail, interval) }, { status: 400 });
       }
       params.set('discounts[0][promotion_code]', promo.id);
       params.set('subscription_data[metadata][promotionCode]', promo.code || couponCode);

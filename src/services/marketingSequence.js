@@ -228,8 +228,8 @@ export async function accountSnapshot(db, env, userId) {
  * @returns {{ send: Function } | { skip: string }}
  */
 export function pickUserEmail(kind, { siteCount, planId }) {
-  // Paid accounts already got the welcome and plan emails; no second hello for them.
-  if (kind === 'day1') return planId && planId !== 'free' ? { skip: 'paid' } : { send: sendMarketingDay1Email };
+  // Day 1 goes to every new account, paid or free (docs/marketing email.txt, Sequence 1).
+  if (kind === 'day1') return { send: sendMarketingDay1Email };
   // Day 45 and day 60 talk about the banner the customer is running.
   if (!siteCount) return { skip: 'no-site' };
   if (kind === 'day45') return { send: sendMarketingDay45Email };

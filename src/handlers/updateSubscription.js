@@ -13,8 +13,11 @@ import { resolveBillingActor } from '../services/team.js';
 import { safeReturnUrl } from '../utils/returnUrl.js';
 import {
   isCodeAllowedForEmail,
+  isPromoAllowedForEmail,
+  eoyCodeDeniedReason,
   isCouponIdAllowedForEmail,
   PROMO_NOT_ALLOWED_MESSAGE,
+  promoNotAllowedMessage,
 } from '../services/promoRestrictions.js';
 
 function getSessionIdFromCookie(request) {
@@ -208,6 +211,7 @@ export async function handleUpgradeSubscription(request, env) {
   }
 
   // b) Promotion code id (promo_xxx) — re-validate server-side
+  let eoyBlock = null;
   if (promotionCodeId) {
     try {
       const verifyRes = await fetch(
@@ -219,9 +223,9 @@ export async function handleUpgradeSubscription(request, env) {
         console.warn('[UPGRADE] promotion code rejected', { id: promotionCodeId, err: verify.error?.message });
         return Response.json({ success: false, error: 'Promotion code is no longer valid' }, { status: 400 });
       }
-      if (!isCodeAllowedForEmail(verify.code, customerEmail)) {
+      if ((eoyBlock = await eoyCodeDeniedReason(db, verify.code, customerEmail, interval)) || !isPromoAllowedForEmail(verify, customerEmail, interval)) {
         console.warn('[UPGRADE] promo restricted to another account', { code: verify.code, email });
-        return Response.json({ success: false, error: PROMO_NOT_ALLOWED_MESSAGE }, { status: 400 });
+        return Response.json({ success: false, error: eoyBlock || promoNotAllowedMessage(verify, customerEmail, interval) }, { status: 400 });
       }
       params.set('discounts[0][promotion_code]', promotionCodeId);
       if (verify.code) params.set('subscription_data[metadata][promotionCode]', verify.code);
@@ -248,9 +252,9 @@ export async function handleUpgradeSubscription(request, env) {
       if (!promo || !promo.active) {
         return Response.json({ success: false, error: 'Invalid or expired coupon code' }, { status: 400 });
       }
-      if (!isCodeAllowedForEmail(promo.code || couponCode, customerEmail)) {
+      if ((eoyBlock = await eoyCodeDeniedReason(db, promo.code, customerEmail, interval)) || !isPromoAllowedForEmail(promo, customerEmail, interval)) {
         console.warn('[UPGRADE] coupon restricted to another account', { code: promo.code || couponCode, email });
-        return Response.json({ success: false, error: PROMO_NOT_ALLOWED_MESSAGE }, { status: 400 });
+        return Response.json({ success: false, error: eoyBlock || promoNotAllowedMessage(promo, customerEmail, interval) }, { status: 400 });
       }
       params.set('discounts[0][promotion_code]', promo.id);
       params.set('subscription_data[metadata][promotionCode]', promo.code || couponCode);

@@ -21,7 +21,12 @@
 
 // The marketing sequence is signed by Zita, so its replies go to that inbox.
 function marketingReplyTo(env) {
-  return { email: env.MARKETING_REPLY_TO || 'zita@seattlenewmedia.com', name: 'Zita, ConsentBit' };
+  return { email: env.MARKETING_REPLY_TO || 'zita@seattlenewmedia.com', name: 'Zita' };
+}
+
+// Marketing emails send from their own address (must be a verified Brevo sender).
+function marketingSender(env) {
+  return { email: env.MARKETING_FROM_EMAIL || 'marketing@consentbit.com', name: env.MARKETING_FROM_NAME || env.BREVO_FROM_NAME || 'ConsentBit' };
 }
 
 /**
@@ -30,10 +35,10 @@ function marketingReplyTo(env) {
  * @param {object} env  Cloudflare Worker env bindings
  * @param {{ to: string, name?: string, subject: string, html: string, text: string }} opts
  */
-export async function sendBrevoEmail(env, { to, name, subject, html, text, attachment, replyTo }) {
+export async function sendBrevoEmail(env, { to, name, subject, html, text, attachment, replyTo, from }) {
   const apiKey   = env.BREVO_API_KEY;
-  const fromEmail = env.BREVO_FROM_EMAIL;
-  const fromName  = env.BREVO_FROM_NAME || 'ConsentBit';
+  const fromEmail = (from && from.email) || env.BREVO_FROM_EMAIL;
+  const fromName  = (from && from.name) || env.BREVO_FROM_NAME || 'ConsentBit';
 
   if (!apiKey)    { console.warn('[Email] BREVO_API_KEY not set — skipping email'); return; }
   if (!fromEmail) { console.warn('[Email] BREVO_FROM_EMAIL not set — skipping email'); return; }
@@ -67,8 +72,9 @@ export async function sendBrevoEmail(env, { to, name, subject, html, text, attac
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     console.error('[Email] Brevo send failed', { status: res.status, to, subject, snippet: body.slice(0, 300) });
-  } else {
+    return false;
   }
+  return true; // existing callers ignore this; the EOY code email uses it to retry from the default sender
 }
 
 // ---------------------------------------------------------------------------
@@ -1231,7 +1237,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), to, name, subject, html, text })
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), from: marketingSender(env), to, name, subject, html, text })
     .catch((e) => console.error('[Email] sendScriptRemovedEmail failed:', e?.message));
   if (ctx?.waitUntil) ctx.waitUntil(send);
   return send;
@@ -1305,7 +1311,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), to, name, subject, html, text }).catch((error) => {
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), from: marketingSender(env), to, name, subject, html, text }).catch((error) => {
     console.error('[Email] sendWinbackEmail failed:', error?.message);
     throw error;
   });
@@ -1378,7 +1384,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env),
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), from: marketingSender(env),
     to,
     name,
     subject,
@@ -1474,7 +1480,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env),
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), from: marketingSender(env),
     to,
     name: companyName || name,
     subject,
@@ -1543,7 +1549,7 @@ Zita,
 Team ConsentBit
 ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
 
-  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env),
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), from: marketingSender(env),
     to,
     name: companyName || name,
     subject,
