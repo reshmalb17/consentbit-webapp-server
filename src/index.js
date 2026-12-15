@@ -188,6 +188,7 @@ import { sendScanLimitEmail, sendPaymentFailureEmail } from './services/email.js
 import { runNewTrackerAlerts, markScheduledScan } from './services/newTrackerAlerts.js';
 // Marketing email sequence (docs/marketing email.txt). No-op unless MARKETING_SEQUENCE is set.
 import { runMarketingSequence } from './services/marketingSequence.js';
+import { runEoy26Reminders } from './services/eoy26Reminder.js';
 import { handleMarketingUnsubscribe } from './handlers/marketingUnsubscribe.js';
 
 // ---------------------------------------------------------------------------
@@ -1230,12 +1231,17 @@ export default {
         runNewTrackerAlerts(env, ctx, {
           now: new Date(event?.scheduledTime || Date.now()),
         }).catch((err) => console.warn('[NewTrackerAlerts] failed:', err?.message)),
-        // Marketing email sequence: day 1 / 45 / 60 after signup and the win-back
+        // Marketing email sequence: day 45 / 60 after signup, trial ending and the win-back
         // email. No-op unless MARKETING_SEQUENCE is set ('dry-run' logs, 'on'
         // emails); one worker only. See services/marketingSequence.js.
         runMarketingSequence(env, ctx, {
           now: new Date(event?.scheduledTime || Date.now()),
         }).catch((err) => console.warn('[MarketingSequence] failed:', err?.message)),
+        // "Your End of Year offer is still waiting" reminder, 10 days after the EOY code email
+        // if the code was not used. No-op unless EOY26_REMINDER is set; one worker only.
+        runEoy26Reminders(env, ctx, {
+          now: new Date(event?.scheduledTime || Date.now()),
+        }).catch((err) => console.warn('[Eoy26Reminder] failed:', err?.message)),
       ])
     );
   },

@@ -10,7 +10,7 @@ import {
   updateSiteFromPatch,
   getOrganizationsForUser,
 } from '../services/db.js';
-import { userCanAdminSite, listMemberSiteGrants } from '../services/team.js';
+import { userCanAdminSite, listMemberSiteGrants, getSiteRole } from '../services/team.js';
 
 function getSessionIdFromCookie(request) {
   const cookie = request.headers.get('Cookie') || '';
@@ -57,17 +57,30 @@ export async function handleSites(request, env) {
       return Response.json({ success: false, error: 'name and domain required' }, { status: 400 });
     }
 
-        // 2a. Resolve org first (needed as foreign key for subsequent queries)
-    const orgName = user?.name ? `${user.name}'s Organization` : 'My Organization';
-    const org = await getOrCreateOrganizationForUser(db, { userId: user.id, organizationName: orgName });
+    // 2a. Resolve org first (needed as foreign key for subsequent queries).
+    // A site the caller can already reach stays in its own account: the dashboard also
+    // saves an existing site's banner regulation through this endpoint. Checked before
+    // any organization is created, so a team Member is not handed one here.
+    const target = await db
+      .prepare('SELECT id, organizationId FROM Site WHERE domain = ?1')
+      .bind(domain)
+      .first();
+    const role = target ? await getSiteRole(db, userId, target.id) : null;
+    if (role === 'member') {
+      return Response.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    let organizationId = role ? target.organizationId : null;
+    if (!organizationId) {
+      const orgName = user?.name ? `${user.name}'s Organization` : 'My Organization';
+      const org = await getOrCreateOrganizationForUser(db, { userId: user.id, organizationName: orgName });
+      organizationId = org.id;
+    }
 
-    // 2b. Parallel: existing sites + effective plan (org.id now available)
+    // 2b. Parallel: existing sites + effective plan
     const [existingSites, planInfo] = await Promise.all([
-      listSites(db, { organizationId: org.id }),
-      getEffectivePlanForOrganization(db, org.id),
+      listSites(db, { organizationId }),
+      getEffectivePlanForOrganization(db, organizationId),
     ]);
-
-    const organizationId = org.id;
 
     // Validate bannerType/regionMode (same as before)
     const allowedBannerTypes = ['gdpr', 'ccpa','iab'];

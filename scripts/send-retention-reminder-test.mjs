@@ -5,14 +5,14 @@
 //   npx esbuild scripts/send-retention-reminder-test.mjs --bundle --platform=node --format=esm --outfile=scripts/.retention-test.bundle.mjs
 //   $env:BREVO_API_KEY="xkeysib-..."; node scripts/.retention-test.bundle.mjs reshma@seattlenewmedia.com
 //
-// Optional env: BREVO_FROM_EMAIL (default web@email.consentbit.com), BREVO_FROM_NAME (default ConsentBit)
+// Optional env: BREVO_FROM_EMAIL (default web@app.consentbit.com), BREVO_FROM_NAME (default ConsentBit)
 
 import { sendRetentionReminderEmail } from '../src/services/email.js';
 
 const to = process.argv[2] || 'reshma@seattlenewmedia.com';
 const env = {
   BREVO_API_KEY: process.env.BREVO_API_KEY,
-  BREVO_FROM_EMAIL: process.env.BREVO_FROM_EMAIL || 'web@email.consentbit.com',
+  BREVO_FROM_EMAIL: process.env.BREVO_FROM_EMAIL || 'web@app.consentbit.com',
   BREVO_FROM_NAME: process.env.BREVO_FROM_NAME || 'ConsentBit',
   WEBAPP_PUBLIC_URL: 'https://accounts.consentbit.com',
 };

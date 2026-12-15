@@ -63,12 +63,12 @@ function buildCodeEmailHtml(env, { firstName, email, code, billing }) {
 
   <tr><td bgcolor="#0A0F2C" style="background-color:#0A0F2C;border-radius:20px 20px 0 0;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-      <tr><td class="px" style="padding:28px 40px 8px;"><a href="https://www.consentbit.com/"><img src="${base}/consentbit-logo-light.png" width="176" height="22" alt="ConsentBit" style="width:176px;height:22px;"></a></td></tr>
+      <tr><td class="px" style="padding:28px 40px 8px;"><a href="https://www.consentbit.com/"><img src="${base}/consentbit-logo-light.png?v=2" width="176" height="22" alt="ConsentBit" style="width:176px;height:22px;"></a></td></tr>
       <tr><td class="px" align="center" style="padding:28px 40px 0;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="border:1px solid #2F3B70;border-radius:999px;padding:7px 16px;font-family:${FONT_STACK};font-size:12px;font-weight:700;letter-spacing:2.5px;color:#FFFFFF;">&#10052;&#xFE0E;&nbsp; END OF YEAR SALE</td></tr></table>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #2F3B70;border-radius:999px;"><tr><td valign="middle" style="padding:8px 0 8px 16px;line-height:0;font-size:0;"><img src="${base}/snowflake.png" width="13" height="14" alt="" style="display:block;width:13px;height:14px;border:0;"></td><td valign="middle" style="padding:8px 16px 8px 9px;font-family:${FONT_STACK};font-size:12px;line-height:14px;font-weight:700;letter-spacing:2.5px;color:#FFFFFF;white-space:nowrap;">END OF YEAR SALE</td></tr></table>
       </td></tr>
       <tr><td class="px h1" align="center" style="padding:20px 48px 0;font-family:${HEAD_STACK};font-size:44px;line-height:50px;font-weight:600;letter-spacing:-1px;color:#FFFFFF;">Your ConsentBit <span style="color:#8EC3FF;">holiday gift.</span></td></tr>
-      <tr><td style="padding:28px 0 0;"><img src="${base}/eoy-hero.jpg" width="600" alt="A glowing ConsentBit privacy shield inside a snow globe" style="width:100%;max-width:600px;height:auto;"></td></tr>
+      <tr><td style="padding:28px 0 0;"><img src="${base}/eoy-hero.jpg?v=2" width="600" alt="A glowing ConsentBit privacy shield inside a snow globe" style="width:100%;max-width:600px;height:auto;"></td></tr>
       <tr><td style="padding:0;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#141B45" style="background-color:#141B45;border-top:1px solid #2A3566;"><tr>
           <td class="ticket-cell first" width="50%" valign="top" style="padding:24px 22px 24px 40px;">
@@ -111,7 +111,7 @@ function buildCodeEmailHtml(env, { firstName, email, code, billing }) {
 
   <tr><td bgcolor="#0A0F2C" style="background-color:#0A0F2C;border-radius:0 0 20px 20px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-      <tr><td class="px" align="center" style="padding:30px 40px 8px;"><img src="${base}/consentbit-logo-light.png" width="128" height="16" alt="ConsentBit" style="width:128px;height:16px;"></td></tr>
+      <tr><td class="px" align="center" style="padding:30px 40px 8px;"><img src="${base}/consentbit-logo-light.png?v=2" width="128" height="16" alt="ConsentBit" style="width:128px;height:16px;"></td></tr>
       <tr><td class="px" align="center" style="padding:8px 40px 30px;font-family:${FONT_STACK};font-size:12px;line-height:19px;color:#8F9AC2;">Consent, Done Better.<br>You're receiving this email because you requested a ConsentBit coupon code.</td></tr>
     </table>
   </td></tr>
@@ -121,8 +121,15 @@ function buildCodeEmailHtml(env, { firstName, email, code, billing }) {
 
 // The code is delivered ONLY by email to the address it is bound to — the HTTP reply carries
 // no code, so nobody calling this endpoint can read a code for someone else's address.
-async function sendCodeEmail(env, { email, name, code, billing, plan }) {
-  const firstName = String(name || '').trim().split(/\s+/)[0] || 'there';
+// "reshma kumar" -> "Reshma Kumar": capitalise the first letter of each word (after a space or hyphen);
+// the rest is left as typed so names like "McDonald" are not damaged.
+function capitalizeName(v) {
+  return String(v || '').trim().replace(/(^|[\s-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase());
+}
+
+async function sendCodeEmail(env, { email, name: rawName, code, billing, plan }) {
+  const name = capitalizeName(rawName);
+  const firstName = name.split(/\s+/)[0] || 'there';
   const subject = 'Your ConsentBit holiday gift 🎁';
   const html = buildCodeEmailHtml(env, { firstName, email, code, billing });
   const isYearlyCode = String(billing || "").toLowerCase() === "yearly";
@@ -159,8 +166,16 @@ Consent, Done Better.`;
   }
   if (!sent) {
     console.warn("[Eoy26] marketing sender failed, retrying with default sender");
-    await sendBrevoEmail(env, { to: email, name, subject, html, text });
+    sent = (await sendBrevoEmail(env, { to: email, name, subject, html, text })) !== false;
   }
+  return sent;
+}
+
+/** Remember that the code email went out (shown as "Mail sent" in the admin EOY Leads tab). Best effort. */
+async function markEmailSent(db, email, plan) {
+  try {
+    await db.prepare('UPDATE Eoy26Code SET emailSentAt = ? WHERE email = ? AND plan = ?').bind(new Date().toISOString(), email, plan).run();
+  } catch (e) { console.warn('[Eoy26] emailSentAt not saved', e?.message); }
 }
 
 const TABLE_SQL = `CREATE TABLE IF NOT EXISTS Eoy26Code (
@@ -177,8 +192,21 @@ let tableReady = false;
 async function ensureTable(db) {
   if (tableReady) return;
   await db.prepare(TABLE_SQL).run();
+  // Additive: the plan picked on the form (essential / growth ...), shown in the admin EOY Leads tab.
+  // Guarded so a failure here can never break code minting — saveSelectedPlan() below is guarded too.
+  try { await db.prepare('ALTER TABLE Eoy26Code ADD COLUMN selectedPlan TEXT').run(); } catch (_) { /* already there */ }
+  try { await db.prepare('ALTER TABLE Eoy26Code ADD COLUMN emailSentAt TEXT').run(); } catch (_) { /* already there */ }
+  try { await db.prepare('ALTER TABLE Eoy26Code ADD COLUMN reminderSentAt TEXT').run(); } catch (_) { /* already there */ }
   // Flag is set only AFTER the await so a failed first run is retried (see OTP cold-start note).
   tableReady = true;
+}
+
+/** Remember which plan the lead picked on the form. Best effort; never blocks the code or the email. */
+async function saveSelectedPlan(db, email, plan, selectedPlan) {
+  if (!selectedPlan) return;
+  try {
+    await db.prepare('UPDATE Eoy26Code SET selectedPlan = ? WHERE email = ? AND plan = ?').bind(selectedPlan, email, plan).run();
+  } catch (e) { console.warn('[Eoy26] selectedPlan not saved', e?.message); }
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -264,7 +292,8 @@ export async function handleEoy26Code(request, env) {
   // Already issued? Return the same code — never mint a second one.
   const existing = await db.prepare('SELECT code FROM Eoy26Code WHERE email = ? AND plan = ?').bind(email, plan).first();
   if (existing?.code) {
-    await sendCodeEmail(env, { email, name, code: existing.code, billing: plan, plan: selectedPlan });
+    await saveSelectedPlan(db, email, plan, selectedPlan);
+    if (await sendCodeEmail(env, { email, name, code: existing.code, billing: plan, plan: selectedPlan })) await markEmailSent(db, email, plan);
     return json({ success: true });
   }
 
@@ -273,6 +302,7 @@ export async function handleEoy26Code(request, env) {
   await db.prepare(
     'INSERT OR IGNORE INTO Eoy26Code (email, plan, name, createdAt) VALUES (?, ?, ?, ?)',
   ).bind(email, plan, name || null, new Date().toISOString()).run();
+  await saveSelectedPlan(db, email, plan, selectedPlan);
 
   const digest = await hmacHex(mintSecret, `eoy26|${email}|${plan}`);
   const code = `EOY-${digest.slice(0, 8).toUpperCase()}`;
@@ -295,7 +325,9 @@ export async function handleEoy26Code(request, env) {
     p.set('metadata[source]', EOY26_CAMPAIGN);
     return p;
   };
-  const idemKey = `eoy26-${digest.slice(0, 32)}`;
+  // Stripe pins an idempotency key to the exact parameters of its first use (24h). The code string is one
+  // of them, so it is part of the key: if the code format ever changes, the same person must not get a 400.
+  const idemKey = `eoy26-${code}-${digest.slice(0, 24)}`;
 
   let promo = null;
   try {
@@ -331,6 +363,6 @@ export async function handleEoy26Code(request, env) {
     'UPDATE Eoy26Code SET code = ?, stripePromoId = ? WHERE email = ? AND plan = ?',
   ).bind(promo.code || code, promo.id || null, email, plan).run();
 
-  await sendCodeEmail(env, { email, name, code: promo.code || code, billing: plan, plan: selectedPlan });
+  if (await sendCodeEmail(env, { email, name, code: promo.code || code, billing: plan, plan: selectedPlan })) await markEmailSent(db, email, plan);
   return json({ success: true });
 }

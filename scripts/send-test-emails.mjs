@@ -5,11 +5,11 @@
 //   PowerShell:
 //     $env:BREVO_API_KEY="xkeysib-..."; node scripts/send-test-emails.mjs reshma@seattlenewmedia.com
 //
-// Optional env: BREVO_FROM_EMAIL (default web@email.consentbit.com), BREVO_FROM_NAME (default ConsentBit)
+// Optional env: BREVO_FROM_EMAIL (default web@app.consentbit.com), BREVO_FROM_NAME (default ConsentBit)
 
 const to = process.argv[2] || 'reshma@seattlenewmedia.com';
 const apiKey = process.env.BREVO_API_KEY;
-const fromEmail = process.env.BREVO_FROM_EMAIL || 'web@email.consentbit.com';
+const fromEmail = process.env.BREVO_FROM_EMAIL || 'web@app.consentbit.com';
 const fromName = process.env.BREVO_FROM_NAME || 'ConsentBit';
 
 if (!apiKey) {

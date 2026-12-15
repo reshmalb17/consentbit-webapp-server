@@ -1090,7 +1090,7 @@ export async function handleValidateCoupon(request, env) {
   // (codes minted without metadata.billing would otherwise look valid on either interval).
   let d1CodeBilling = '';
   try {
-    if (env.CONSENT_WEBAPP && /^EOY-/i.test(String(promo?.code || ''))) {
+    if (env.CONSENT_WEBAPP && promo?.code) {
       const row = await env.CONSENT_WEBAPP.prepare('SELECT plan FROM Eoy26Code WHERE code = ? COLLATE NOCASE LIMIT 1').bind(String(promo.code).trim()).first();
       const pl = String(row?.plan || '').trim().toLowerCase();
       if (pl === 'monthly' || pl === 'yearly') d1CodeBilling = pl;

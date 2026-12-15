@@ -36,6 +36,7 @@ import {
 import { addCustomerToClickUp, wasClickUpTaskCreated, markClickUpTaskCreated } from '../services/clickup.js';
 import { createAdminNotification } from '../services/adminNotifications.js';
 import { periodStartOf, periodEndOf } from '../utils/stripePeriod.js';
+import { recordEoy26Redemption } from '../services/eoy26Redemption.js';
 import { voidOpenInvoicesForCancelledSubscription } from '../services/cancelledInvoiceVoid.js';
 import { syncCustomerDefaultFromSubscription } from '../services/stripeCardPin.js';
 import { followCustomerDefaultCard, repinAfterCardDetached } from '../services/cardPinFollow.js';
@@ -1270,6 +1271,7 @@ export async function handleStripeWebhook(request, env, ctx) {
     // entry points) so a subscriber is added exactly once regardless of which event lands first.
     if (type === 'customer.subscription.created') {
       const sub = event.data.object;
+      ctx.waitUntil(recordEoy26Redemption(env, db, event));
 
       // --- Plan transition: first purchase / trial start --------------------
       // This event is the ONLY one a trial reliably fires (see the note above),
@@ -1519,6 +1521,7 @@ export async function handleStripeWebhook(request, env, ctx) {
 
     if (type === 'customer.subscription.updated' || type === 'customer.subscription.deleted') {
       const sub = event.data.object;
+      if (type === 'customer.subscription.updated') ctx.waitUntil(recordEoy26Redemption(env, db, event));
       let existing = await getSubscriptionByStripeId(db, sub.id);
 
       // Fallback: migrated legacy users have stripeSubscriptionId = null in D1 so the lookup

@@ -77,11 +77,10 @@ export async function handleAuthDashboardInit(request, env) {
   const teamGrants = await listMemberSiteGrants(db, user.id);
 
   if (!orgs || orgs.length === 0) {
-    // Someone who only joined another account's team (or is about to accept an
-    // invite) should not be handed an empty organization of their own — they would
-    // show up as "Account Owner" of nothing. Onboarding still creates one if they
-    // add a site themselves.
-    const teamOnly = teamGrants.length > 0 || (await hasPendingInviteForEmail(db, user.email));
+    // Someone still to accept an invite is not handed an empty organization of
+    // their own yet. Once accepted (Admin or Member) they get one, so they can
+    // also add sites of their own.
+    const teamOnly = teamGrants.length === 0 && (await hasPendingInviteForEmail(db, user.email));
     if (teamOnly) {
       orgs = [];
       organizationId = null;

@@ -118,10 +118,12 @@ COMBINED_INVOICES = "off"
 # "off" | "dry-run" (log only) | "on". Shared D1: enable on ONE worker only.
 NEW_TRACKER_ALERTS = "on"
 # Marketing email sequence (services/marketingSequence.js, docs/marketing email.txt):
-# day 1 / 45 / 60 after signup, plus the win-back email 20-30 days after a script-removed
+# day 45 / 60 after signup, the day-before-trial-ends email, plus the win-back email 20-30 days after a script-removed
 # email. "off" | "dry-run" (logs who would be emailed, sends nothing) | "on".
 # Shared D1 with real customers: never "on" in Test; enable on ONE worker only.
 MARKETING_SEQUENCE = "dry-run"
+# End-of-Year offer reminder (services/eoy26Reminder.js): dry-run only on Test, never "on".
+EOY26_REMINDER = "dry-run"
 # Free fallback (services/freeFallback.js, 2026-11-05): when a site's paid plan ENDS
 # (card failed through dunning, or a cancellation reached its period end) the site moves
 # to the Free plan — only if no other site on the account already uses Free; otherwise it
@@ -261,6 +263,9 @@ NEW_TRACKER_ALERTS = "off"
 # Marketing email sequence — see the [vars] note. "off" until the dry-run list on Test
 # has been checked; then "on" here sends real emails to customers.
 MARKETING_SEQUENCE = "on"
+# End-of-Year offer reminder, 10 days after the code email if the code was not used
+# (services/eoy26Reminder.js). Test and production share one D1: "on" in ONE worker only.
+EOY26_REMINDER = "on"
 # Free fallback — see the [vars] note. Live Stripe webhooks land on this worker, so the
 # move usually happens here; the Test worker's sweep would reach the same answer.
 FREE_FALLBACK = "on"

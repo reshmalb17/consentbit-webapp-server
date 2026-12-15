@@ -3,8 +3,9 @@
 // Decides WHO gets WHICH email on WHICH day. The wording of every email is in
 // services/email.js.
 //
-//   Sequence 1  every new account      day 1   sendMarketingDay1Email
-//                                      day 45  sendMarketingDay45Email
+//   Sequence 1  every account          day 45  sendMarketingDay45Email
+//   Trial       14-day free trial      day 13  sendTrialEndingEmail (the day before
+//                                      it ends; counted from the trial, not signup)
 //   Sequence 2  Free plan              day 60  sendFreeUserDay60Email
 //   Sequence 3  Basic plan             day 60  sendBasicUserDay60Email
 //   Sequence 4  Essential plan         day 60  sendEssentialUserDay60Email
@@ -30,12 +31,12 @@
 
 import {
   isEmailMuted,
-  sendMarketingDay1Email,
   sendMarketingDay45Email,
   sendFreeUserDay60Email,
   sendBasicUserDay60Email,
   sendEssentialUserDay60Email,
   sendWinbackEmail,
+  sendTrialEndingEmail,
 } from './email.js';
 import { notifyScriptRemoved } from './lifecycleEmails.js';
 import { getOrgOwnerEmail, inferTierPlanIdFromStripePriceId } from './db.js';
@@ -52,10 +53,12 @@ const DRY_RUN_LIMIT = 200;
  * still go out if the cron missed the first day.
  */
 const USER_STEPS = [
-  { kind: 'day1', minDays: 1, maxDays: 4 },
   { kind: 'day45', minDays: 45, maxDays: 51 },
   { kind: 'day60', minDays: 60, maxDays: 66 },
 ];
+
+/** Claim kind for the trial-ends-tomorrow email. */
+const TRIAL_KIND = 'trial13';
 
 /** Sequence 5 second email: days since the script-removed email went out. */
 const WINBACK = { kind: 'winback', minDays: 20, maxDays: 30 };
@@ -96,7 +99,8 @@ export async function ensureMarketingTables(db) {
   if (!tablesReady) {
     tablesReady = db
       .batch([
-        // subjectId is a User id for day1/day45/day60 and a Site id for winback.
+        // subjectId is a User id for day45/day60, a Site id for winback
+        // and a Subscription id for trial13.
         db.prepare(
           `CREATE TABLE IF NOT EXISTS MarketingEmailSent (
              subjectId TEXT NOT NULL, kind TEXT NOT NULL, status TEXT,
@@ -228,8 +232,6 @@ export async function accountSnapshot(db, env, userId) {
  * @returns {{ send: Function } | { skip: string }}
  */
 export function pickUserEmail(kind, { siteCount, planId }) {
-  // Day 1 goes to every new account, paid or free (docs/marketing email.txt, Sequence 1).
-  if (kind === 'day1') return { send: sendMarketingDay1Email };
   // Day 45 and day 60 talk about the banner the customer is running.
   if (!siteCount) return { skip: 'no-site' };
   if (kind === 'day45') return { send: sendMarketingDay45Email };
@@ -418,6 +420,73 @@ async function runRemoved(env, db, mode, now) {
   return { seen: sites.length, sent };
 }
 
+/**
+ * Day 13 of the free trial: trials ending tomorrow (UTC date). One email per
+ * trialing subscription. A day the cron misses is not made up.
+ */
+async function runTrialEnding(env, db, mode, now) {
+  const dry = mode === 'dry-run';
+  // The end date is the first 10 characters of the stored ISO string. The 15-day limit skips
+  // rows left as 'trialing' whose period is no longer the trial (e.g. a yearly renewal).
+  const { results: subs = [] } = await db
+    .prepare(
+      `SELECT sub.id, sub.organizationId, sub.planId, sub.stripePriceId FROM Subscription sub
+        WHERE LOWER(COALESCE(sub.status, '')) = 'trialing'
+          AND sub.endedAt IS NULL
+          AND substr(sub.currentPeriodEnd, 1, 10) = date(?1, '+1 day')
+          AND julianday(sub.currentPeriodEnd) - julianday(sub.currentPeriodStart) <= 15
+          AND NOT EXISTS (SELECT 1 FROM MarketingEmailSent m WHERE m.subjectId = sub.id AND m.kind = ?2)
+        ORDER BY sub.currentPeriodEnd ASC LIMIT ${dry ? DRY_RUN_LIMIT : PER_TICK}`,
+    )
+    .bind(ymd(now), TRIAL_KIND)
+    .all();
+
+  let sent = 0;
+  for (const sub of subs) {
+    try {
+      const owner = await getOrgOwnerEmail(db, sub.organizationId ?? sub.organizationid ?? null);
+      const email = norm(owner?.email);
+      let planId = String(sub.planId ?? sub.planid ?? '').toLowerCase();
+      if (!(planId in PLAN_RANK) || planId === 'free') {
+        planId = inferTierPlanIdFromStripePriceId(env, sub.stripePriceId ?? sub.stripepriceid ?? null) || '';
+      }
+      const skip = !email ? 'no-email' : isEmailMuted(email) ? 'muted' : !planId ? 'no-plan' : null;
+
+      if (dry) {
+        const unsub = !skip && (await isUnsubscribed(db, email));
+        console.log('[MarketingSequence] dry-run', {
+          kind: TRIAL_KIND,
+          to: email || null,
+          plan: planId || null,
+          result: skip ? `skip:${skip}` : unsub ? 'skip:unsubscribed' : 'sendTrialEndingEmail',
+        });
+        continue;
+      }
+
+      if (skip) {
+        await claim(db, sub.id, TRIAL_KIND, `skipped:${skip}`, email);
+        continue;
+      }
+      const pref = await marketingPrefFor(env, db, email);
+      if (pref.unsubscribed) {
+        await claim(db, sub.id, TRIAL_KIND, 'skipped:unsubscribed', email);
+        continue;
+      }
+      if (!(await claim(db, sub.id, TRIAL_KIND, 'sent', email))) continue;
+      await sendTrialEndingEmail(env, null, {
+        to: email,
+        name: firstNameOf(owner?.name) || undefined,
+        planName: `${planId.charAt(0).toUpperCase()}${planId.slice(1)} plan`,
+        unsubscribeUrl: pref.unsubscribeUrl,
+      }).catch(() => {});
+      sent++;
+    } catch (err) {
+      console.warn(`[MarketingSequence] trial13 subscription ${sub.id} failed:`, err?.message || err);
+    }
+  }
+  return { seen: subs.length, sent };
+}
+
 // ─── Cron entry point ────────────────────────────────────────────────────────
 
 /**
@@ -450,6 +519,11 @@ export async function runMarketingSequence(env, ctx, { now = new Date() } = {}) 
     out[step.kind] = await runUserStep(env, db, step, mode, now);
     seen += out[step.kind].seen;
   }
+  out.trial13 = await runTrialEnding(env, db, mode, now).catch((err) => {
+    console.warn('[MarketingSequence] trial13 failed:', err?.message || err);
+    return { seen: 0, sent: 0 };
+  });
+  seen += out.trial13.seen;
   out.winback = await runWinback(env, db, mode, now).catch((err) => {
     console.warn('[MarketingSequence] winback failed:', err?.message || err);
     return { seen: 0, sent: 0 };

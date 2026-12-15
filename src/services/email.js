@@ -1495,6 +1495,66 @@ ${unsubscribeUrl ? `\nUnsubscribe: ${unsubscribeUrl}` : ''}`;
   return send;
 }
 
+/**
+ * Marketing sequence — Day 13 of the free trial (the day before it ends).
+ */
+export function sendTrialEndingEmail(env, ctx, { to, name, planName, unsubscribeUrl }) {
+  const subject = 'Your ConsentBit free trial ends tomorrow';
+  const points = [
+    'Effortless cookie consent management.',
+    'Seamless website integration.',
+    'Centralised control over your consent settings.',
+    'Dedicated support whenever you need it.',
+  ];
+  const hello = `Hi ${name || 'there'},`;
+  const before = [
+    `Just a quick reminder! Your ConsentBit free trial for the ${planName} is ending tomorrow.`,
+    "We hope you've enjoyed exploring a simpler, smarter way to manage website consent with ConsentBit.",
+    "To continue enjoying uninterrupted access to your plan's features, now is the perfect time to upgrade and keep everything running smoothly.",
+    `Why wait? Upgrade your ${planName} today and continue enjoying:`,
+  ];
+  const after = [
+    'Your trial ends tomorrow, so make the most of your experience and secure your plan today!',
+    "Need help choosing a plan or completing your upgrade? Just reply to this email — we're happy to help.",
+    "Here's to better consent experiences!",
+  ];
+  const p = (t) => `<p style="margin:0 0 16px;color:#374151;font-size:15px;line-height:1.6;">${escapeHtml(t)}</p>`;
+
+  const html = layout(
+    subject,
+    `
+      ${[hello, ...before].map(p).join('')}
+      <ul style="margin:0 0 16px;padding-left:20px;color:#374151;font-size:15px;line-height:1.8;">
+        ${points.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}
+      </ul>
+      ${after.map(p).join('')}
+      <p style="margin:22px 0 0;color:#6b7280;font-size:14px;line-height:1.6;">
+        Team ConsentBit<br/>
+        Consent, Done Better.
+      </p>
+      ${unsubscribeUrl ? `<p style="margin:20px 0 0;font-size:12px;"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#9ca3af;">Unsubscribe</a></p>` : ''}
+    `
+  );
+
+  const text = [hello, ...before, points.map((t) => `- ${t}`).join('\n'), ...after, 'Team ConsentBit\nConsent, Done Better.']
+    .concat(unsubscribeUrl ? [`Unsubscribe: ${unsubscribeUrl}`] : [])
+    .join('\n\n');
+
+  const send = sendBrevoEmail(env, { replyTo: marketingReplyTo(env), from: marketingSender(env),
+    to,
+    name,
+    subject,
+    html,
+    text
+  }).catch(error => {
+    console.error('[Email] sendTrialEndingEmail failed:', error?.message);
+    throw error;
+  });
+
+  if (ctx?.waitUntil) ctx.waitUntil(send);
+  return send;
+}
+
 const CONSENTBIT_TRIAL_URL =
   'https://www.consentbit.com/?utm_source=newsletter&utm_medium=email&utm_campaign=newsletter&utm_content=post';
 

@@ -2,7 +2,7 @@
 //
 // GET /api/plugin-offer?platform=webflow|framer
 //   → { success: true, offer: null | { id, headline, code, ctaLabel, linkUrl,
-//        bgColor, textColor, image, imageAlt, startsAt, endsAt } }
+//        bgColor, textColor, image, imageAlt, effect, startsAt, endsAt } }
 //
 // The offer bar shown in the Webflow app and the Framer plugin. Offers are created
 // in the admin dashboard (Admin-Dashboard-Server handlers/adminDashboard/pluginOffers.js,
@@ -31,7 +31,8 @@ const TABLE_SQL = `CREATE TABLE IF NOT EXISTS PluginOffer (
   enabled   INTEGER NOT NULL DEFAULT 1,
   createdBy TEXT,
   createdAt TEXT NOT NULL,
-  updatedAt TEXT NOT NULL
+  updatedAt TEXT NOT NULL,
+  effect    TEXT
 )`;
 
 const PLATFORMS = ['webflow', 'framer'];
@@ -40,6 +41,10 @@ let tableReady = false;
 async function ensureTable(db) {
   if (tableReady) return;
   await db.prepare(TABLE_SQL).run();
+  // A table created before `effect` existed: add the column. Fails harmlessly once it is there.
+  try {
+    await db.prepare('ALTER TABLE PluginOffer ADD COLUMN effect TEXT').run();
+  } catch (_) {}
   tableReady = true;
 }
 
@@ -90,6 +95,7 @@ export async function handlePluginOffer(request, env) {
         textColor: row.textColor || '',
         image: row.imageData || '',
         imageAlt: row.imageAlt || '',
+        effect: row.effect || '',
         startsAt: row.startsAt,
         endsAt: row.endsAt,
       },
