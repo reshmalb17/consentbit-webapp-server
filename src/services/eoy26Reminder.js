@@ -1,16 +1,18 @@
 // src/services/eoy26Reminder.js — "your End of Year offer is still waiting" reminder.
 //
-// 10 days after a personal EOY code email went out (Eoy26Code.emailSentAt), a lead who has NOT
-// redeemed any of their codes gets a reminder for that code. Monthly and yearly codes are separate
-// emails (each with its own code and discount), tracked per code row in Eoy26Code.reminderSentAt,
-// which the admin EOY Leads tab shows as "Reminder sent".
+// Every REMIND_EVERY_DAYS (5) days after a personal EOY code email went out (Eoy26Code.emailSentAt),
+// and again every 5 days after each reminder, a lead who has NOT redeemed any of their codes gets a
+// reminder for that code, until the sale (and so the code) ends. Monthly and yearly codes are separate
+// emails (each with its own code and discount), tracked per code row in Eoy26Code.reminderSentAt
+// (= when the LAST reminder went out, or "skipped:<reason>" = never again), which the admin EOY
+// Leads tab shows as "Reminder sent".
 //
 // Flag EOY26_REMINDER: "off" (default, no-op), "dry-run" (logs who would be emailed, sends
 // nothing, writes nothing) or "on". Test and production share one D1, so turn it on in ONE
 // worker only (production), like MARKETING_SEQUENCE.
 //
-// Sent from DUE_MIN_DAYS after the code email up to the sale end (Jan 10), never after it. Switching this
-// on does not mail leads whose code email is older than the window. Leads whose code email was
+// Sent from REMIND_EVERY_DAYS after the code email (then after each reminder) up to the sale end
+// (Jan 10), never after it. Leads whose code email was
 // not recorded (emailSentAt NULL) never get a reminder.
 //
 // Columns are added by hand: scripts/eoy26-redemption-columns.sql (reminderSentAt). Until then
@@ -25,9 +27,10 @@ import { ensureMarketingTables, marketingPrefFor, firstNameOf } from './marketin
 
 /** The pass starts at this hour (UTC). */
 const RUN_HOUR_UTC = 10;
-/** Reminder goes out this many days after the code email. There is no late cut-off: it is still sent
- *  any day until the sale ends (SALE_ENDS_AT, 2027-01-10), so a missed day is always made up. */
-const DUE_MIN_DAYS = 10;
+/** A reminder goes out this many days after the code email, then again this many days after each
+ *  reminder. There is no late cut-off: it is still sent any day until the sale ends
+ *  (SALE_ENDS_AT, 2027-01-10), so a missed day is always made up. */
+const REMIND_EVERY_DAYS = 5;
 const DUE_MAX_DAYS = 120; // only a safety bound on the query; the real limit is SALE_ENDS_AT
 /** Leads handled per cron tick (the cron runs every minute). */
 const PER_TICK = 15;
@@ -187,29 +190,31 @@ async function sendReminder(env, { email, name, firstName, codes, unsubscribeUrl
 }
 
 /**
- * People whose code email is DUE_MIN..DUE_MAX days old, with no reminder yet and no code used.
- * Returns one entry per email: { email, name, codes: [{ billing, code }] }.
+ * People whose last contact (the previous reminder, else the code email) is REMIND_EVERY_DAYS or
+ * more old and who have used no code. Skipped (unsubscribed / muted) rows are never due again.
+ * Returns one entry per code row: { email, plan, name, prev, codes: [{ billing, code }] }.
  */
 async function dueLeads(db, now, limit) {
   const { results = [] } = await db
     .prepare(
-      `SELECT e.email, e.plan, e.name, e.code FROM Eoy26Code e
+      `SELECT e.email, e.plan, e.name, e.code, e.reminderSentAt AS prev FROM Eoy26Code e
         WHERE e.code IS NOT NULL
           AND e.emailSentAt IS NOT NULL
-          AND substr(e.emailSentAt, 1, 10) BETWEEN ?1 AND ?2
-          AND e.reminderSentAt IS NULL
+          AND substr(e.emailSentAt, 1, 10) >= ?1
+          AND (e.reminderSentAt IS NULL OR e.reminderSentAt NOT LIKE 'skipped:%')
+          AND substr(COALESCE(e.reminderSentAt, e.emailSentAt), 1, 10) <= ?2
           AND NOT EXISTS (SELECT 1 FROM Eoy26Code r WHERE r.email = e.email AND r.redeemedAt IS NOT NULL)
-        ORDER BY e.emailSentAt ASC
+        ORDER BY COALESCE(e.reminderSentAt, e.emailSentAt) ASC
         LIMIT ${Number(limit)}`,
     )
-    .bind(daysAgo(now, DUE_MAX_DAYS), daysAgo(now, DUE_MIN_DAYS))
+    .bind(daysAgo(now, DUE_MAX_DAYS), daysAgo(now, REMIND_EVERY_DAYS))
     .all();
 
   // One entry per code row (separate monthly / yearly emails), at most `limit` per tick.
   return results
     .filter((r) => norm(r.email))
     .slice(0, limit)
-    .map((r) => ({ email: norm(r.email), plan: r.plan, name: r.name || '', codes: [{ billing: r.plan, code: r.code }] }));
+    .map((r) => ({ email: norm(r.email), plan: r.plan, name: r.name || '', prev: r.prev ?? null, codes: [{ billing: r.plan, code: r.code }] }));
 }
 
 /**
@@ -259,12 +264,12 @@ export async function runEoy26Reminders(env, ctx, { now = new Date() } = {}) {
       const why = skip || (pref.unsubscribed ? 'unsubscribed' : null);
 
       const stamp = now.toISOString();
-      // Claim BEFORE sending so overlapping cron ticks cannot send twice. A skipped lead is
-      // claimed too (so it is not looked at every minute), but the admin column then reads
-      // "Skipped" via the prefix below rather than a date.
+      // Claim BEFORE sending so overlapping cron ticks cannot send twice (the update only matches
+      // if reminderSentAt is still what we read). A skipped lead is claimed too (so it is not looked
+      // at every minute), but the admin column then reads "Skipped" via the prefix below.
       const claimed = await db
-        .prepare('UPDATE Eoy26Code SET reminderSentAt = ?1 WHERE email = ?2 AND plan = ?3 AND reminderSentAt IS NULL')
-        .bind(why ? `skipped:${why}` : stamp, lead.email, lead.plan)
+        .prepare('UPDATE Eoy26Code SET reminderSentAt = ?1 WHERE email = ?2 AND plan = ?3 AND reminderSentAt IS ?4')
+        .bind(why ? `skipped:${why}` : stamp, lead.email, lead.plan, lead.prev)
         .run();
       if (!(claimed?.meta?.changes > 0) || why) continue;
 
@@ -279,8 +284,8 @@ export async function runEoy26Reminders(env, ctx, { now = new Date() } = {}) {
       if (ok) {
         sent++;
       } else {
-        // Un-claim so a later tick retries; stop this tick so a Brevo outage is not hammered.
-        await db.prepare('UPDATE Eoy26Code SET reminderSentAt = NULL WHERE email = ?1 AND plan = ?3 AND reminderSentAt = ?2').bind(lead.email, stamp, lead.plan).run();
+        // Un-claim (back to the previous value) so a later tick retries; stop this tick so a Brevo outage is not hammered.
+        await db.prepare('UPDATE Eoy26Code SET reminderSentAt = ?4 WHERE email = ?1 AND plan = ?3 AND reminderSentAt = ?2').bind(lead.email, stamp, lead.plan, lead.prev).run();
         console.warn('[Eoy26Reminder] send failed, will retry', lead.email);
         break;
       }
