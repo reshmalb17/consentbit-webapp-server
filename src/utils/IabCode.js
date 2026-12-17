@@ -2119,11 +2119,15 @@ function cbClarityConsent(categories) {
   } catch (e) {}
 }
 
+// Tags the site owner marked essential/necessary are never blocked.
+function cbIsExemptScript(el){var r=el&&el.getAttribute&&(el.getAttribute("data-consentbit")||el.getAttribute("data-consentbit-category")||el.getAttribute("data-category"));if(!r)return!1;var a=String(r).toLowerCase().split(",");for(var i=0;i<a.length;i++){var v=a[i].trim();if(v!=="essential"&&v!=="necessary"&&v!=="strictly necessary"&&v!=="strictly-necessary")return!1}return!0}
+
 /**
  * Decide whether a script URL should be blocked given current consent state.
  */
 function shouldBlockScript(url, el) {
   if (__cbInternalCreate) return false;
+  if (cbIsExemptScript(el)) return false;
   var u = typeof url === 'string' ? url.toLowerCase() : '';
   if (u && (u.indexOf('consentbit') !== -1 || u.indexOf('consentv2') !== -1 || u.indexOf('tcfmanager') !== -1)) return false;
   if (cbIsClarityUrl(u)) return false;

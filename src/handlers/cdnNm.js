@@ -2305,6 +2305,21 @@ ${inlineConfig}
   }
 
   /**
+   * Is this tag marked as essential by the site owner? Such scripts are never blocked.
+   * Every listed value must be essential/necessary ("essential,analytics" is not exempt).
+   */
+  function isExemptScript(el) {
+    var raw = el && el.getAttribute && (el.getAttribute("data-consentbit") || el.getAttribute("data-consentbit-category") || el.getAttribute("data-category"));
+    if (!raw) return false;
+    var parts = String(raw).toLowerCase().split(",");
+    for (var i = 0; i < parts.length; i++) {
+      var value = parts[i].trim();
+      if (value !== "essential" && value !== "necessary" && value !== "strictly necessary" && value !== "strictly-necessary") return false;
+    }
+    return true;
+  }
+
+  /**
    * Should this script be prevented from running right now?
    * Note the signal-governed exemptions: Google tags (Consent Mode) and Microsoft
    * Clarity (Consent API v2) are allowed to load and are gated by a consent signal
@@ -2312,6 +2327,7 @@ ${inlineConfig}
    */
   function shouldBlockScript(src, scriptEl) {
     if (isInjectingScript) return false;
+    if (isExemptScript(scriptEl)) return false;
     if (!src) return false;
     // NOT a typeof bail-out: GTM assigns a TrustedScriptURL object (not a string) on sites
     // with a Trusted Types policy, and returning false there let the tag through un-blocked.
@@ -2367,7 +2383,7 @@ ${inlineConfig}
           scriptEl.removeAttribute("src")
         } catch (err) {}
       } else {
-        var inlineCategory = (scriptEl.getAttribute && (scriptEl.getAttribute("data-consentbit-category") || (!window.__CB_WEBFLOW_MODE__ && scriptEl.getAttribute("data-category")))) || detectInlineScriptCategory(scriptEl.textContent || "");
+        var inlineCategory = isExemptScript(scriptEl) ? null : (scriptEl.getAttribute && (scriptEl.getAttribute("data-consentbit-category") || (!window.__CB_WEBFLOW_MODE__ && scriptEl.getAttribute("data-category")))) || detectInlineScriptCategory(scriptEl.textContent || "");
         if (inlineCategory && !isCategoryAllowed(inlineCategory)) try {
           scriptEl.__ci = scriptEl.textContent || "";
           // Go through the native setter: our own patched one would re-block instead of clearing.
@@ -2443,7 +2459,7 @@ ${inlineConfig}
             configurable: true,
             get: function() { return textContentDescriptor.get ? textContentDescriptor.get.call(scriptEl) : ""; },
             set: function(value) {
-              var category = (scriptEl.getAttribute && (scriptEl.getAttribute("data-consentbit-category") || (!window.__CB_WEBFLOW_MODE__ && scriptEl.getAttribute("data-category")))) || detectInlineScriptCategory(value);
+              var category = isExemptScript(scriptEl) ? null : (scriptEl.getAttribute && (scriptEl.getAttribute("data-consentbit-category") || (!window.__CB_WEBFLOW_MODE__ && scriptEl.getAttribute("data-category")))) || detectInlineScriptCategory(value);
               if (category && !isCategoryAllowed(category)) {
                 scriptEl.__ci = value;
                 scriptEl.setAttribute("type", "javascript/blocked");
@@ -2709,7 +2725,7 @@ ${inlineConfig}
           },
           set: function (value) {
             lastAssignedSrc = value;
-            if (shouldBlockIframe(value)) {
+            if (!iframeEl.__cbX && !isExemptScript(iframeEl) && shouldBlockIframe(value)) {
               iframeEl.setAttribute("data-cb-blocked-src", value);
               iframeEl.removeAttribute("src")
             } else iframeEl.setAttribute("src", value)
@@ -2750,7 +2766,7 @@ ${inlineConfig}
       document.createElement = function (tagName, options) {
         var element = arguments.length > 1 ? nativeCreateElement(tagName, options) : nativeCreateElement(tagName);
         var tag = String(tagName || "").toLowerCase();
-        "script" === tag ? patchScriptElement(element) : tag === "iframe" && patchIframeElement(element);
+        "script" === tag ? patchScriptElement(element) : tag === "iframe" && (isExemptScript(document.currentScript) && (element.__cbX = 1), patchIframeElement(element));
         return element
       };
 
@@ -2800,7 +2816,7 @@ ${inlineConfig}
         if ("javascript/blocked" !== script.getAttribute("type")) {
           var categories = resolveScriptCategories(src, script);
           var category = categories.length > 0 ? categories[0] : "uncategorized";
-          if (isBlockableCategory(category))
+          if (isBlockableCategory(category) && !isExemptScript(script))
             if ("analytics" === category && gaMeasurementId && isGoogleAnalyticsUrl(src) && "advanced" === gcmMode) {
               // We manage this GA tag through Consent Mode — leave it loading.
             } else if (clarityConsentEnabled && isClarityTagUrl(src)) {

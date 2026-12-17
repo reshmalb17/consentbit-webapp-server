@@ -197,6 +197,10 @@ async function ensureTable(db) {
   try { await db.prepare('ALTER TABLE Eoy26Code ADD COLUMN selectedPlan TEXT').run(); } catch (_) { /* already there */ }
   try { await db.prepare('ALTER TABLE Eoy26Code ADD COLUMN emailSentAt TEXT').run(); } catch (_) { /* already there */ }
   try { await db.prepare('ALTER TABLE Eoy26Code ADD COLUMN reminderSentAt TEXT').run(); } catch (_) { /* already there */ }
+  // Where the lead came from (form UTM tags) — shown in the admin EOY Leads tab. Additive + guarded.
+  for (const c of ['utmSource', 'utmMedium', 'utmContent']) {
+    try { await db.prepare(`ALTER TABLE Eoy26Code ADD COLUMN ${c} TEXT`).run(); } catch (_) { /* already there */ }
+  }
   // Flag is set only AFTER the await so a failed first run is retried (see OTP cold-start note).
   tableReady = true;
 }
@@ -207,6 +211,15 @@ async function saveSelectedPlan(db, email, plan, selectedPlan) {
   try {
     await db.prepare('UPDATE Eoy26Code SET selectedPlan = ? WHERE email = ? AND plan = ?').bind(selectedPlan, email, plan).run();
   } catch (e) { console.warn('[Eoy26] selectedPlan not saved', e?.message); }
+}
+
+/** Remember the UTM tags from the form. A non-empty value overwrites; an empty one keeps what is stored, else "N/A" (so the admin tab can tell "no tag" from "not tracked yet"). Best effort. */
+async function saveUtm(db, email, plan, utm) {
+  try {
+    await db.prepare(
+      "UPDATE Eoy26Code SET utmSource = COALESCE(?, utmSource, 'N/A'), utmMedium = COALESCE(?, utmMedium, 'N/A'), utmContent = COALESCE(?, utmContent, 'N/A') WHERE email = ? AND plan = ?",
+    ).bind(utm.source || null, utm.medium || null, utm.content || null, email, plan).run();
+  } catch (e) { console.warn('[Eoy26] utm not saved', e?.message); }
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -278,6 +291,9 @@ export async function handleEoy26Code(request, env) {
   const rawPlan = String(body?.plan || '').trim().toLowerCase();
   const plan = rawBilling || rawPlan; // billing interval; used as the Eoy26Code key
   const selectedPlan = (rawBilling ? rawPlan : '').slice(0, 40);
+  // UTM tags (Make sends utm_source / utm_medium / utm_content). Make leaves unmapped tags as "" — stored as none.
+  const utmClean = (v) => String(v ?? '').trim().slice(0, 200);
+  const utm = { source: utmClean(body?.utm_source), medium: utmClean(body?.utm_medium), content: utmClean(body?.utm_content) };
   const customerId = String(body?.customer_id || '').trim().slice(0, 64);
   if (!EMAIL_RE.test(email) || email.length > 254) return json({ success: false, error: 'Valid email required' }, 400);
   if (plan !== 'monthly' && plan !== 'yearly') return json({ success: false, error: "billing must be 'monthly' or 'yearly'" }, 400);
@@ -293,6 +309,7 @@ export async function handleEoy26Code(request, env) {
   const existing = await db.prepare('SELECT code FROM Eoy26Code WHERE email = ? AND plan = ?').bind(email, plan).first();
   if (existing?.code) {
     await saveSelectedPlan(db, email, plan, selectedPlan);
+    await saveUtm(db, email, plan, utm);
     if (await sendCodeEmail(env, { email, name, code: existing.code, billing: plan, plan: selectedPlan })) await markEmailSent(db, email, plan);
     return json({ success: true });
   }
@@ -303,6 +320,7 @@ export async function handleEoy26Code(request, env) {
     'INSERT OR IGNORE INTO Eoy26Code (email, plan, name, createdAt) VALUES (?, ?, ?, ?)',
   ).bind(email, plan, name || null, new Date().toISOString()).run();
   await saveSelectedPlan(db, email, plan, selectedPlan);
+  await saveUtm(db, email, plan, utm);
 
   const digest = await hmacHex(mintSecret, `eoy26|${email}|${plan}`);
   const code = `EOY-${digest.slice(0, 8).toUpperCase()}`;
